@@ -33,7 +33,7 @@ const NODOS = [
   'https://bsc-dataseed1.defibit.io',
   'https://1rpc.io/bnb',
 ];
-const CONFIRMACIONES = 5;           // bloques que se esperan antes de acreditar (unos segundos)
+const CONFIRMACIONES = 3;           // bloques que se esperan antes de acreditar (unos segundos)
 const VIGENCIA_MS = 5 * 60 * 1000;   // una orden vale 5 minutos
 const TROZO = 1500;                 // bloques por consulta
 const MAX_TROZOS = 10;
@@ -104,7 +104,7 @@ async function acreditar(env, orden, txid, recibidoUnidades) {
   // Compuerta: solo una vez por orden y una vez por TxID
   try {
     const g = await env.DB.prepare(
-      "UPDATE pagos_usdt SET estado = 'acreditado', txid = ?, recibido = ?, acreditado = ? WHERE id = ? AND estado = 'pendiente'"
+      "UPDATE pagos_usdt SET estado = 'acreditado', txid = ?, recibido = ?, acreditado = ? WHERE id = ? AND estado IN ('pendiente', 'expirada', 'cancelada')"
     ).bind(txid, recibidoUnidades.toString(), Date.now(), orden.id).run();
     if (!g.meta || g.meta.changes !== 1) return false;
   } catch (e) { return false; } // TxID repetido
@@ -161,6 +161,10 @@ async function escanear(env, persistir) {
   const cabeza = parseInt(await rpc('eth_blockNumber', []), 16);
   const hasta = cabeza - CONFIRMACIONES;
 
+  // Rescate: pagos que llegaron tarde (orden vencida o reemplazada). Solo cada minuto (cron) y solo si el monto exacto es de UNA sola orden.
+  let rescatadas = 0;
+  if (persistir) { try { rescatadas = await rescatarTardios(env, hasta, ahora); } catch (e) { /* se reintenta */ } }
+
   if (!pend.length) {
     if (persistir) await guardarCursor(env, hasta + 1);
     return 0;
@@ -198,6 +202,42 @@ async function escanear(env, persistir) {
   }
   if (persistir && avance > (cursor || 0)) await guardarCursor(env, avance);
   return acreditadas;
+}
+
+const VENTANA_RESCATE_MS = 3 * 60 * 60 * 1000; // pagos hasta 3 horas tarde se acreditan solos
+async function rescatarTardios(env, hasta, ahora) {
+  const { results: filas } = await env.DB.prepare(
+    "SELECT * FROM pagos_usdt WHERE estado IN ('pendiente', 'expirada', 'cancelada') AND creado > ?"
+  ).bind(ahora - VENTANA_RESCATE_MS).all();
+  const viejas = (filas || []).filter((o) => !(o.estado === 'pendiente' && o.creado + VIGENCIA_MS > ahora));
+  if (!viejas.length) return 0;
+  // Un monto solo se acepta si pertenece a una única orden (entre vencidas y vigentes); si dos clientes tuvieron el mismo monto, se deja para revisión manual
+  const cuenta = new Map();
+  for (const o of filas) { const k = unidades(o.monto_unico).toString(); cuenta.set(k, (cuenta.get(k) || 0) + 1); }
+  const porMonto = new Map();
+  for (const o of viejas) { const k = unidades(o.monto_unico).toString(); if (cuenta.get(k) === 1) porMonto.set(k, o); }
+  if (!porMonto.size) return 0;
+  const conocidos = viejas.map((o) => o.bloque_ini).filter((b) => b);
+  let desde = conocidos.length ? Math.min(...conocidos) - 1 : hasta - 9000;
+  if (desde < hasta - 9000) desde = hasta - 9000; // ~7 h de bloques como máximo
+  const miDireccion = relleno(direccionDe(env));
+  let n = 0;
+  for (let i = 0; i < 6 && desde <= hasta; i++) {
+    const fin = Math.min(desde + TROZO - 1, hasta);
+    let logs;
+    try {
+      logs = await rpc('eth_getLogs', [{ address: CONTRATO_USDT, fromBlock: aHex(desde), toBlock: aHex(fin), topics: [TOPIC_TRANSFER, null, miDireccion] }]);
+    } catch (e) { break; }
+    for (const lg of logs || []) {
+      if (lg.removed) continue;
+      let cant; try { cant = BigInt(lg.data); } catch (e) { continue; }
+      const orden = porMonto.get(cant.toString());
+      if (!orden) continue;
+      if (await acreditar(env, orden, lg.transactionHash.toLowerCase(), cant)) { n++; porMonto.delete(cant.toString()); }
+    }
+    desde = fin + 1;
+  }
+  return n;
 }
 
 async function guardarCursor(env, n) {
@@ -598,7 +638,13 @@ async function g2Finalizar(env, recargaId, ok) {
     reembolso = null;
     if (!s || !Array.isArray(s.recargas)) return null;
     const rec = s.recargas.find((r) => String(r.id) === String(recargaId));
-    if (!rec || rec.estado === 'Completado' || rec.estado === 'Cancelado') return null;
+    if (!rec || rec.estado === 'Cancelado') return null;
+    if (rec.estado === 'Completado') {
+      if (!rec.g2Provisional) return null;
+      if (ok) { delete rec.g2Provisional; return s; } // el proveedor confirmó la entrega: queda definitiva
+      // si falló después de marcarse completada, sigue el camino normal: Cancelado + reembolso
+    }
+    delete rec.g2Provisional;
     rec.estado = ok ? 'Completado' : 'Cancelado';
     rec.actualizado = Date.now();
     rec.auto = true;
@@ -734,6 +780,7 @@ async function g2PedirUnico(env, origen, cuerpo, forzar) {
     });
     if (G2_OK.test(o.status)) await g2Finalizar(env, recargaId, true);
     else if (G2_MAL.test(o.status)) await g2Finalizar(env, recargaId, false);
+    else await g2MarcarProvisional(env, recargaId); // el proveedor ya descontó: se muestra Completado al instante (si falla luego, se reembolsa solo)
     await marcarCambio(env);
     return { resultado: 'enviada', estado: o.status };
   }
@@ -788,6 +835,40 @@ async function g2PedirConReintento(env, origen, cuerpo, forzar) {
   if (sinSaldo) { try { await g2MarcarSinSaldo(env, id, motivo); } catch (e) { /* no crítico */ } }
   if (r.resultado !== 'no_pendiente' && r.resultado !== 'no_encontrada') { try { await g2Anotar(env, id, estado, motivo, intentos); } catch (e) { /* no crítico */ } }
   return { resultado: r.resultado, estado, mensaje: motivo };
+}
+
+// El proveedor aceptó la orden y descontó: la web la muestra Completado de inmediato. g2Finalizar la confirma o, si fallara, la cancela y reembolsa.
+async function g2MarcarProvisional(env, recargaId) {
+  await editarKv(env, 'solicitudes', (s) => {
+    const x = s && Array.isArray(s.recargas) ? s.recargas.find((q) => String(q.id) === String(recargaId)) : null;
+    if (!x || x.estado !== 'Pendiente') return null;
+    x.estado = 'Completado'; x.g2Provisional = true; x.actualizado = Date.now(); x.auto = true;
+    return s;
+  });
+}
+
+// Seguimiento rápido (solo LEE el estado): tras enviar a G2Bulk, se consulta cada ~2.5 s hasta ~22 s para completar al instante sin esperar al minuto del cron
+async function g2Seguir(env, recargaId) {
+  const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
+  for (let i = 0; i < 9; i++) {
+    await dormir(i === 0 ? 1500 : 2500);
+    try {
+      const f = await env.DB.prepare('SELECT * FROM g2_ordenes WHERE recarga_id = ?').bind(String(recargaId)).first();
+      if (!f || !f.g2_order_id || f.g2_order_id <= 0 || ['COMPLETED', 'FAILED'].includes(f.estado)) return;
+      const sol = await leerKv(env, 'solicitudes');
+      const rec = sol && Array.isArray(sol.recargas) ? sol.recargas.find((q) => String(q.id) === String(recargaId)) : null;
+      if (!rec || rec.estado === 'Cancelado' || (rec.estado === 'Completado' && !rec.g2Provisional)) return;
+      const partes = String(f.juego).split('|');
+      const code = partes[1] || await g2Codigo(env, partes[0]);
+      const r = await g2(env, '/v1/games/order/status', { method: 'POST', body: { game: code, order_id: f.g2_order_id }, timeout: 6000 });
+      const st = g2LeerOrden(r.data).status;
+      if (G2_OK.test(st) || G2_MAL.test(st)) {
+        await env.DB.prepare('UPDATE g2_ordenes SET estado = ? WHERE recarga_id = ?').bind(st, String(recargaId)).run();
+        await g2Finalizar(env, String(recargaId), G2_OK.test(st));
+        return;
+      }
+    } catch (e) { /* el cron lo respalda */ }
+  }
 }
 
 // Cada minuto: toda recarga Pendiente de un juego con proveedor que aún no salió a G2Bulk se envía (o se reintenta)
@@ -1033,7 +1114,7 @@ async function rutaG2(req, env, ruta, url, ctx) {
   if (ruta === '/api/g2/pedir' && req.method === 'POST') {
     const c = await leer(); if (!c) return json({ mensaje: 'JSON no válido' }, 400);
     // Se responde enseguida y el envío sigue en el servidor aunque el cliente cierre la app
-    const trabajo = (async () => { try { if ((await leerKv(env, 'g2_origen')) !== url.origin) await guardarKv(env, 'g2_origen', url.origin); } catch (e) {} return g2PedirConReintento(env, url.origin, c, false); })();
+    const trabajo = (async () => { try { if ((await leerKv(env, 'g2_origen')) !== url.origin) await guardarKv(env, 'g2_origen', url.origin); } catch (e) {} const rr = await g2PedirConReintento(env, url.origin, c, false); if (rr && rr.resultado === 'enviada') { try { await g2Seguir(env, c.id); } catch (e) {} } return rr; })();
     if (ctx && ctx.waitUntil) { ctx.waitUntil(trabajo.catch(() => {})); return json({ resultado: 'recibida' }); }
     return json(await trabajo);
   }
@@ -1978,6 +2059,89 @@ async function emailFiltrarNuevos(env, usuariosNuevos, previo) {
   return salida;
 }
 
+// =====================================================================
+//  GATE: bloqueo de cuentas, bloqueo masivo por IP y modo mantenimiento
+//  (se guarda aparte en la clave 'gate' y 'ips', así ninguna edición de la app los pisa)
+// =====================================================================
+let gateCache = { t: 0, v: null };
+async function gateDatos(env) {
+  if (gateCache.v && Date.now() - gateCache.t < 4000) return gateCache.v;
+  const g = (await leerKv(env, 'gate')) || {};
+  let mant = { on: false };
+  try {
+    const f = await env.DB.prepare("SELECT json_extract(v, '$.mantenimiento') AS m FROM kv WHERE k = 'config'").first();
+    const m = f && f.m ? JSON.parse(f.m) : null;
+    if (m && m.on) mant = { on: true, msg: String(m.msg || '').slice(0, 300) };
+  } catch (e) { /* sin mantenimiento */ }
+  const v = { u: Array.isArray(g.u) ? g.u : [], c: Array.isArray(g.c) ? g.c : [], ip: Array.isArray(g.ip) ? g.ip : [], mant };
+  gateCache = { t: Date.now(), v };
+  return v;
+}
+async function registrarIp(env, correo, ip) {
+  const m = (await leerKv(env, 'ips')) || {};
+  const lista = Array.isArray(m[correo]) ? m[correo] : [];
+  if (lista[0] && lista[0].ip === ip) return;
+  m[correo] = [{ ip, t: Date.now() }, ...lista.filter((x) => x.ip !== ip)].slice(0, 6);
+  const claves = Object.keys(m);
+  if (claves.length > 3000) delete m[claves[0]];
+  await guardarKv(env, 'ips', m);
+}
+async function rutaGate(req, env, url) {
+  const ip = req.headers.get('CF-Connecting-IP') || '';
+  const esStaff = await tokenAdminValido(req, env).catch(() => false);
+  if (url.pathname === '/api/gate' && req.method === 'GET') {
+    const g = await gateDatos(env);
+    const c = String(url.searchParams.get('c') || '').toLowerCase().trim().slice(0, 120);
+    const n = String(url.searchParams.get('n') || '').toLowerCase().trim().slice(0, 60);
+    const ipBloqueada = !esStaff && !!ip && g.ip.some((x) => x.ip === ip);
+    const bloqueado = !esStaff && c !== adminCorreo(env) && (c || n) ? (g.c.includes(c) || (!!n && g.u.includes(n))) : false;
+    if (c && ip && !ipBloqueada) { try { await registrarIp(env, c, ip); } catch (e) {} }
+    return json({ ipBloqueada, bloqueado, mant: g.mant });
+  }
+  if (url.pathname === '/api/gate/admin' && req.method === 'POST') {
+    if (!esStaff && !esAdmin(req, env)) return json({ mensaje: 'No autorizado' }, 401);
+    let c; try { c = await req.json(); } catch (e) { return json({ mensaje: 'JSON no válido' }, 400); }
+    const accion = String(c.accion || '');
+    const valor = String(c.valor || '').toLowerCase().trim();
+    const g = (await leerKv(env, 'gate')) || {};
+    g.u = Array.isArray(g.u) ? g.u : []; g.c = Array.isArray(g.c) ? g.c : []; g.ip = Array.isArray(g.ip) ? g.ip : [];
+    const guardar = async () => { await guardarKv(env, 'gate', g); gateCache = { t: 0, v: null }; };
+    if (accion === 'listar') return json({ u: g.u, c: g.c, ip: g.ip });
+    if (!valor) return json({ mensaje: 'Escribe un usuario o correo' }, 400);
+    // Resuelve nombre y correo de la persona
+    const lista = (await leerKv(env, 'usuarios')) || [];
+    const us = Array.isArray(lista) ? lista.find((x) => valor.includes('@') ? String(x.correo || '').toLowerCase().trim() === valor : String(x.nombre || '').toLowerCase().trim() === valor) : null;
+    const correo = us ? String(us.correo || '').toLowerCase().trim() : (valor.includes('@') ? valor : '');
+    const nombre = us ? String(us.nombre || '').toLowerCase().trim() : (valor.includes('@') ? '' : valor);
+    if (accion === 'desbloquear') {
+      if (!valor.includes('@') && /^[0-9a-f.:]+$/.test(valor) && /[.:]/.test(valor) && !us) { g.ip = g.ip.filter((x) => x.ip !== valor); await guardar(); return json({ ok: true, mensaje: 'IP desbloqueada' }); }
+      g.u = g.u.filter((x) => x !== nombre && x !== valor); g.c = g.c.filter((x) => x !== correo && x !== valor);
+      g.ip = g.ip.filter((x) => x.de !== correo && x.de !== nombre && x.de !== valor);
+      await guardar();
+      return json({ ok: true, mensaje: 'Desbloqueado (cuenta e IPs)' });
+    }
+    if (accion === 'bloquear' || accion === 'masivo') {
+      if (correo && correo === adminCorreo(env)) return json({ mensaje: 'No puedes bloquear la cuenta del administrador' }, 400);
+      if (!correo && !nombre) return json({ mensaje: 'No encontré a ese usuario' }, 404);
+      if (correo && !g.c.includes(correo)) g.c.push(correo);
+      if (nombre && !g.u.includes(nombre)) g.u.push(nombre);
+      let ips = 0, omitidas = 0;
+      if (accion === 'masivo') {
+        const m = (await leerKv(env, 'ips')) || {};
+        const mias = ip;
+        for (const r of (correo && Array.isArray(m[correo]) ? m[correo] : [])) {
+          if (r.ip === mias) { omitidas++; continue; } // nunca te bloqueas a ti mismo
+          if (!g.ip.some((x) => x.ip === r.ip)) { g.ip.push({ ip: r.ip, de: correo || nombre, t: Date.now() }); ips++; }
+        }
+      }
+      await guardar();
+      return json({ ok: true, ips, omitidas, mensaje: accion === 'masivo' ? (ips ? 'Cuenta bloqueada y ' + ips + ' IP bloqueada(s)' : 'Cuenta bloqueada. Aún no tiene IP registrada (se registra cuando abre la app)') : 'Cuenta bloqueada para siempre' });
+    }
+    return json({ mensaje: 'Acción no válida' }, 400);
+  }
+  return json({ mensaje: 'Ruta no encontrada' }, 404);
+}
+
 export default {
   async fetch(req, env, ctx) {
     // Si la petición viene de una página web (trae Origin) que NO es tu tienda, se corta aquí.
@@ -1989,6 +2153,20 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(req.url);
     const ruta = url.pathname;
+
+    // IP bloqueada (bloqueo masivo): desde un navegador no entra a nada, salvo el pase del admin
+    if (origenPeticion && ruta !== '/api/gate' && ruta !== '/api/gate/admin') {
+      try {
+        const ipq = req.headers.get('CF-Connecting-IP') || '';
+        if (ipq) {
+          const gq = await gateDatos(env);
+          if (gq.ip.some((x) => x.ip === ipq) && !(await tokenAdminValido(req, env))) return json({ ipBloqueada: true, mensaje: 'IP bloqueada' }, 403);
+        }
+      } catch (e) { /* si falla la comprobación, no se corta a nadie */ }
+    }
+    if (ruta === '/api/gate' || ruta === '/api/gate/admin') {
+      try { return await rutaGate(req, env, url); } catch (e) { return json({ ipBloqueada: false, bloqueado: false, mant: { on: false } }); }
+    }
 
     if (ruta === '/api/precios') {
       if (req.method === 'GET') return json({ precios: await preciosLT(env) });
