@@ -2135,5 +2135,103 @@ body #comp-card .lt-dur svg{width:10px;height:10px;fill:currentColor}
 <script id="lt-sm-scroll">(function(){var o=window.smPaso,last=null,lt=0;if(typeof o!=="function")return;window.smPaso=function(e){var now=Date.now(),ch=(e!==last)||(now-lt>30000);last=e;lt=now;if(ch)return o.apply(this,arguments);var st=window.scrollTo;window.scrollTo=function(){};try{return o.apply(this,arguments)}finally{window.scrollTo=st}}})();</script>
 <script id="lt-no-desc">(function(){var o=window.seleccionarOferta;if(typeof o!=='function')return;window.seleccionarOferta=function(){var u=typeof usuarioActual!=='undefined'?usuarioActual:null,d=u&&u.descuentosDisponibles;if(u)u.descuentosDisponibles=0;try{return o.apply(this,arguments)}finally{if(u)u.descuentosDisponibles=d}}})();</script>
 <script id="lt-usdt-vis">document.addEventListener('visibilitychange',function(){try{if(!document.hidden&&typeof ordenUSDT!=='undefined'&&ordenUSDT&&typeof revisarOrdenUSDT==='function')revisarOrdenUSDT()}catch(e){}});</script>
+<style id="lt-gate-css">#lt-mant{display:none!important}
+#lt-gate{position:fixed;inset:0;z-index:2147483647;display:none;align-items:center;justify-content:center;padding:20px;background:radial-gradient(circle at 50% 30%,#14213d 0,#070a12 70%);color:#fff;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+#lt-gate.on{display:flex}
+#lt-gate .g-box{width:100%;max-width:360px;text-align:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);border-radius:24px;padding:28px 22px;box-shadow:0 20px 60px rgba(0,0,0,.55)}
+#lt-gate .g-logo{width:64px;height:64px;border-radius:16px;object-fit:cover;margin:0 auto 14px;display:block}
+#lt-gate .g-ic{width:64px;height:64px;margin:0 auto 12px;color:#ffb020}
+#lt-gate .g-ic svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#lt-gate.mant .g-ic svg{animation:ltgspin 6s linear infinite}
+#lt-gate.bad .g-ic{color:#ff453a}
+@keyframes ltgspin{to{transform:rotate(360deg)}}
+#lt-gate h2{margin:4px 0 8px;font-size:1.25rem;font-weight:900}
+#lt-gate p{margin:0;font-size:.9rem;line-height:1.45;color:rgba(255,255,255,.78);white-space:pre-line}
+#lt-gate .g-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:14px}
+#lt-gate .g-chips span{font-size:.7rem;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.09);color:rgba(255,255,255,.8)}
+#lt-gate .g-team{margin-top:16px;background:none;border:0;color:rgba(255,255,255,.35);font-size:.68rem;text-decoration:underline;cursor:pointer}
+</style>
+<script id="lt-gate-js">(function(){
+var W=typeof WORKER_URL!=='undefined'?WORKER_URL:'https://tienda.lester-tiendadiamantes.workers.dev';
+var GEAR='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+var SHIELD='<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 9l6 6M15 9l-6 6"/></svg>';
+var o=null,kind='',pasa=false,kicked=false;
+function ov(){if(o)return o;o=document.createElement('div');o.id='lt-gate';o.setAttribute('role','alert');document.body.appendChild(o);
+ ['touchmove','wheel','contextmenu'].forEach(function(ev){o.addEventListener(ev,function(e){e.preventDefault()},{passive:false})});return o}
+function show(k,title,msg,staffBtn){var e=ov();
+ var key=k+'|'+title+'|'+msg+'|'+(staffBtn?1:0);
+ if(!e.classList.contains('on')||e._k!==key){e._k=key;
+  e.className=(k==='mant'?'mant':'bad')+' on';
+  e.innerHTML='<div class="g-box">'+(k==='mant'?'<img class="g-logo" src="icon-192.png" alt="" onerror="this.style.display=\'none\'">':'')+'<div class="g-ic">'+(k==='mant'?GEAR:SHIELD)+'</div><h2></h2><p></p>'+(k==='mant'?'<div class="g-chips"><span>Mejorando la tienda</span><span>Tu saldo está seguro</span><span>Volvemos pronto</span></div>':'')+(staffBtn?'<button type="button" class="g-team">Soy del equipo</button>':'')+'</div>';
+  e.querySelector('h2').textContent=title;e.querySelector('p').textContent=msg;
+  var b=e.querySelector('.g-team');if(b)b.onclick=function(){pasa=true;tick()};
+  document.documentElement.style.overflow='hidden';document.body.style.overflow='hidden'}
+ kind=k}
+function hide(){if(o&&o.classList.contains('on')){o.classList.remove('on');document.documentElement.style.overflow='';document.body.style.overflow=''}kind=''}
+function staff(){try{return !!usuarioActual&&(usuarioActual.rango===2||usuarioActual.rango>=1)}catch(e){return false}}
+function me(){try{return usuarioActual||null}catch(e){return null}}
+function kick(){if(kicked)return;kicked=true;try{localStorage.removeItem('lester_usuario');localStorage.removeItem('lester_admin_token');if(typeof borrarCookieSesion==='function')borrarCookieSesion()}catch(e){}try{usuarioActual=null}catch(e){}}
+var busy=false;
+function tick(){if(busy)return;busy=true;var u=me(),q='';
+ if(u)q='?c='+encodeURIComponent(u.correo||'')+'&n='+encodeURIComponent(u.nombre||'');
+ var h={};try{if(typeof cabecerasApi==='function')h=cabecerasApi()}catch(e){}
+ fetch(W+'/api/gate'+q,{cache:'no-store',headers:h}).then(function(r){return r.json().catch(function(){return {}})}).then(function(j){
+  if(j&&j.ipBloqueada){show('ip','IP bloqueada','Tu conexión fue bloqueada y no puedes entrar a Lester Tienda.');return}
+  if(j&&j.bloqueado){kick();show('cuenta','Cuenta bloqueada','Esta cuenta fue bloqueada permanentemente. Si crees que es un error, contacta a soporte.');return}
+  if(kicked&&!(j&&j.bloqueado)){kicked=false;location.reload();return}
+  var m=j&&j.mant;
+  if(m&&m.on&&!staff()&&(u||!pasa)){show('mant','Estamos en mantenimiento',m.msg||'Estamos realizando mejoras para ofrecerte un mejor servicio.\nVolveremos en unos minutos. Tu saldo y tus pedidos están seguros.',!u);return}
+  hide();
+ }).catch(function(){}).then(function(){busy=false})}
+// si el servidor responde 403 de IP bloqueada en cualquier llamada, se muestra al instante
+var of=window.fetch;window.fetch=function(){var p=of.apply(this,arguments);try{p.then(function(r){if(r&&r.status===403&&String(r.url||'').indexOf(W)===0&&String(r.url).indexOf('/api/gate')<0)tick()}).catch(function(){})}catch(e){}return p};
+tick();setInterval(function(){if(!document.hidden||kind)tick()},5000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)tick()});
+})();</script>
+<script id="lt-avisos-1h">(function(){
+function ts(n){var i=Number(n&&n.id);if(i>1e12)return i;var d=Date.parse(n&&n.fecha);return isNaN(d)?0:d}
+var o=window.revisarAvisos;if(typeof o!=='function')return;
+window.revisarAvisos=function(){
+ try{
+  var L=(typeof tiendaConfig!=='undefined'&&tiendaConfig&&tiendaConfig.notificaciones)||[],now=Date.now();
+  var fresh=L.filter(function(n){return now-ts(n)<=3600000}),old=L.filter(function(n){return now-ts(n)>3600000});
+  if(old.length){var v=null;try{v=JSON.parse(localStorage.getItem('lester_avisos_vistos')||'null')}catch(e){}
+   if(v!==null){var s=new Set(v);old.forEach(function(n){s.add(n.id)});try{localStorage.setItem('lester_avisos_vistos',JSON.stringify(Array.from(s).slice(-200)))}catch(e){}}}
+  var orig=tiendaConfig.notificaciones;tiendaConfig.notificaciones=fresh.slice(-3);
+  try{return o.apply(this,arguments)}finally{tiendaConfig.notificaciones=orig}
+ }catch(e){try{return o.apply(this,arguments)}catch(x){}}
+};
+})();</script>
+<script id="lt-bloqueos-ceo">(function(){
+var W=typeof WORKER_URL!=='undefined'?WORKER_URL:'https://tienda.lester-tiendadiamantes.workers.dev';
+function $(i){return document.getElementById(i)}
+function E(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function api(accion,valor){var h={'Content-Type':'application/json'};try{h=cabecerasApi()}catch(e){}
+ return fetch(W+'/api/gate/admin',{method:'POST',headers:h,body:JSON.stringify({accion:accion,valor:valor||''})}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){j._st=r.status;return j})})}
+function aviso(t){try{mostrarNotificacion(t)}catch(e){alert(t)}}
+function pinta(a){
+ a.innerHTML='<div class="ceo-action-form"><h4>Bloqueos</h4><p style="font-size:.74rem;color:var(--text-muted);margin:0 0 10px">Escribe el <b>nombre de usuario</b> o el <b>correo</b>.<br><b>Bloquear permanente</b>: la cuenta no puede iniciar sesión y se le cierra la sesión al instante.<br><b>Bloqueo masivo</b>: además bloquea las IP de esa persona (no podrá ni abrir la web: «IP bloqueada»).</p><input id="lt-bq-v" type="text" placeholder="usuario o correo" autocapitalize="off" autocomplete="off" style="width:100%;margin-bottom:8px"><button class="btn-main" style="margin-top:0;--btn-c:#ef4444" data-bq="bloquear">Bloquear permanente</button><button class="btn-main" style="margin-top:8px;--btn-c:#7c2d12" data-bq="masivo">Bloqueo masivo (cuenta + IP)</button><button class="btn-icon sec" style="width:100%;margin-top:8px" data-bq="desbloquear">Desbloquear</button><div id="lt-bq-l" style="margin-top:14px;font-size:.78rem"></div></div>';
+ a.onclick=function(ev){var b=ev.target.closest('[data-bq]');if(!b)return;var ac=b.getAttribute('data-bq'),v=(b.getAttribute('data-v')||($('lt-bq-v')&&$('lt-bq-v').value)||'').trim();
+  if(!v){aviso('Escribe un usuario o correo');return}
+  if(ac!=='desbloquear'&&!confirm((ac==='masivo'?'¿Bloqueo masivo (cuenta + IP) de ':'¿Bloquear para siempre a ')+v+'?'))return;
+  api(ac,v).then(function(j){aviso(j.mensaje||(j._st===401?'Sin permiso: vuelve a entrar como CEO':'Listo'));lista()})};
+ lista()}
+function lista(){var d=$('lt-bq-l');if(!d)return;api('listar').then(function(j){if(!d)return;
+ var h='';(j.c||[]).forEach(function(x){h+=f('Correo',x)});(j.u||[]).forEach(function(x){h+=f('Usuario',x)});(j.ip||[]).forEach(function(x){h+=f('IP',x.ip+(x.de?' ('+x.de+')':''),x.ip)});
+ d.innerHTML=h?'<b>Bloqueados</b>'+h:'<span style="color:var(--text-muted)">Nadie bloqueado.</span>'}).catch(function(){})
+ function f(t,x,v){return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border-color)"><span>'+t+': '+E(x)+'</span><button class="btn-icon sec" style="padding:4px 10px" data-bq="desbloquear" data-v="'+E(v||x)+'">Quitar</button></div>'}}
+var oc=window.cargarAccionCEO;
+window.cargarAccionCEO=function(e){
+ if(e==='bloqueos'){var ok=false;try{ok=esCEOUsuario()}catch(x){}
+  if(!ok){aviso('Acceso solo para el CEO');return}
+  try{if($('seccion-ceo').style.display==='none'){mostrarVista('seccion-ceo');marcarNav('nav-btn-perfil')}}catch(x){}
+  try{$('ceo-pagina-titulo').innerText='Bloqueos'}catch(x){}
+  pinta($('ceo-resultado'));return}
+ return oc.apply(this,arguments)};
+function inyecta(){var b=document.querySelector('button.ceo-btn[onclick*="mantenimiento"]');
+ if(b&&!document.querySelector('button.ceo-btn[onclick*="bloqueos"]')){var n=document.createElement('button');n.className='ceo-btn';n.setAttribute('onclick',"cargarAccionCEO('bloqueos')");n.textContent='Bloqueos';b.parentNode.insertBefore(n,b.nextSibling)}}
+setInterval(inyecta,1500);inyecta();
+try{TITULOS_CEO.bloqueos='Bloqueos';CEO_SOLO.push('bloqueos')}catch(e){}
+})();</script>
 </body>
 </html>
