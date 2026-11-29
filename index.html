@@ -2233,5 +2233,135 @@ function inyecta(){var b=document.querySelector('button.ceo-btn[onclick*="manten
 setInterval(inyecta,1500);inyecta();
 try{TITULOS_CEO.bloqueos='Bloqueos';CEO_SOLO.push('bloqueos')}catch(e){}
 })();</script>
+<style id="lt-rev-css">
+#lt-rev{position:fixed;inset:0;z-index:99990;display:none;flex-direction:column;background:var(--bg-main,#0b0f1a);color:var(--text-main,#fff);font-family:inherit}
+#lt-rev.on{display:flex}
+#lt-rev .rv-top{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border-color,rgba(255,255,255,.12))}
+#lt-rev .rv-top h2{flex:1;margin:0;font-size:1.05rem;font-weight:900}
+#lt-rev .rv-x{background:none;border:0;color:inherit;font-size:1.5rem;line-height:1;cursor:pointer;padding:4px 8px}
+#lt-rev .rv-tabs{display:flex;gap:6px;padding:10px 16px 0}
+#lt-rev .rv-tabs button{flex:1;padding:9px 6px;border-radius:12px;border:1px solid var(--border-color,rgba(255,255,255,.14));background:transparent;color:inherit;font-weight:800;font-size:.8rem;cursor:pointer}
+#lt-rev .rv-tabs button.on{background:linear-gradient(135deg,#2563eb,#7c3aed);border-color:transparent;color:#fff}
+#lt-rev .rv-body{flex:1;overflow:auto;padding:14px 16px 90px;-webkit-overflow-scrolling:touch}
+#lt-rev .rv-card{border:1px solid var(--border-color,rgba(255,255,255,.14));background:var(--bg-card,rgba(255,255,255,.04));border-radius:18px;padding:16px;margin-bottom:12px}
+#lt-rev .rv-big{font-size:2rem;font-weight:900;display:flex;align-items:center;gap:8px}
+#lt-rev .rv-sub{font-size:.74rem;opacity:.7;margin-top:2px}
+#lt-rev .rv-warn{border-radius:14px;padding:11px 13px;font-size:.8rem;font-weight:700;margin-bottom:12px;background:rgba(255,176,32,.14);color:#ffb020;border:1px solid rgba(255,176,32,.4)}
+#lt-rev .rv-warn.bad{background:rgba(255,69,58,.14);color:#ff453a;border-color:rgba(255,69,58,.45)}
+#lt-rev .rv-ok{background:rgba(34,197,94,.14);color:#22c55e;border-color:rgba(34,197,94,.4)}
+#lt-rev input{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid var(--border-color,rgba(255,255,255,.2));background:var(--bg-input,rgba(255,255,255,.06));color:inherit;font-size:.95rem}
+#lt-rev .rv-btn{width:100%;margin-top:10px;padding:13px;border:0;border-radius:14px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;font-weight:900;font-size:.92rem;cursor:pointer}
+#lt-rev .rv-btn.sec{background:transparent;border:1px solid var(--border-color,rgba(255,255,255,.2));color:inherit}
+#lt-rev h3{margin:0 0 8px;font-size:.92rem}
+#lt-rev .rv-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border-color,rgba(255,255,255,.08));font-size:.8rem}
+#lt-rev .rv-row .n{flex:1;min-width:0}
+#lt-rev .rv-row .n small{display:block;opacity:.6;font-size:.68rem}
+#lt-rev .rv-row input{width:92px;text-align:right;padding:8px}
+#lt-rev .rv-gt{font-weight:900;margin:14px 0 4px;font-size:.85rem}
+#lt-rev p.rv-p{font-size:.76rem;opacity:.75;line-height:1.45;margin:0 0 8px}
+</style>
+<script id="lt-rev-js">(function(){
+var W=typeof WORKER_URL!=='undefined'?WORKER_URL:'https://tienda.lester-tiendadiamantes.workers.dev';
+var JUEGOS=[['freefire','Free Fire'],['blood','Blood Strike'],['roblox','Roblox'],['codm','Call of Duty Mobile'],['arenabreakout','Arena Breakout']];
+function $(i){return document.getElementById(i)}
+function E(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function r2(n){return Math.round(Number(n)*100)/100}
+function me(){try{return usuarioActual||null}catch(e){return null}}
+function aviso(t,k){try{mostrarNotificacion(t,k)}catch(e){alert(t)}}
+function post(p,b,h){return fetch(W+p,{method:'POST',headers:Object.assign({'Content-Type':'application/json'},h||{}),body:JSON.stringify(b)}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){j._st=r.status;return j})})}
+function adm(){try{return cabecerasApi()}catch(e){return {}}}
+
+/* ===== LADO CLIENTE: precios y agotado del revendedor (solo para quien se registró con su enlace) ===== */
+var INFO=null,SIG='';
+function miRev(){var u=me();if(!u||!u.referidoPor||u.rango>=1)return '';return String(u.referidoPor).toLowerCase().trim()}
+function cargaInfo(){var r=miRev();if(!r){if(INFO){INFO=null;SIG='';try{renderizarPaquetesTienda()}catch(e){}}return Promise.resolve()}
+ return fetch(W+'/api/rev/info?r='+encodeURIComponent(r),{cache:'no-store'}).then(function(x){return x.json()}).then(function(j){var s=JSON.stringify(j);if(s!==SIG){SIG=s;INFO=j&&j.activo?j:null;try{renderizarPaquetesTienda()}catch(e){}}}).catch(function(){})}
+var oLP=window.listaPaquetes;
+if(typeof oLP==='function')window.listaPaquetes=function(g){var L=oLP.apply(this,arguments);if(!INFO||!miRev())return L;var ex=INFO.extra||{};
+ return L.map(function(p){var np=Object.assign({},p),base=Number(p.precioUsdt)||0;if(!(base>0))return np;var e=ex[g+':'+p.id];e=typeof e==='number'?e:0.2;
+  np.precioUsdt=r2(base+e);if(Number(p.precioSaldo)>0)np.precioSaldo=Math.round(Number(p.precioSaldo)*np.precioUsdt/base);
+  if((INFO.credito||0)<base)np.agotado=true;return np})};
+var oPR=window.procesarRecarga;
+if(typeof oPR==='function')window.procesarRecarga=async function(){var self=this,a=arguments;
+ if(miRev()){try{await cargaInfo()}catch(e){}
+  if(INFO&&typeof ofertaSeleccionada!=='undefined'&&ofertaSeleccionada){var p=window.listaPaquetes(juegoActual).find(function(x){return x.id===ofertaSeleccionada.paqueteId});
+   if(p){if(p.agotado){aviso('Ese paquete está agotado por ahora','warn');try{renderizarPaquetesTienda()}catch(e){}return}
+    ofertaSeleccionada.precio=ofertaSeleccionada.moneda==='usdt'?p.precioUsdt:p.precioSaldo}}}
+ return oPR.apply(self,a)};
+
+/* ===== LADO REVENDEDOR ===== */
+var YO=null,tab='res',ov=null,ed={};
+function cargaYo(){var u=me();if(!u||!u.correo||!u.pass){YO=null;entrada();return Promise.resolve()}
+ return post('/api/rev/yo',{correo:u.correo,pass:u.pass}).then(function(j){YO=j&&j.on?j:null;entrada();poco();if(ov&&ov.classList.contains('on'))pinta()}).catch(function(){})}
+function entrada(){var b=$('lt-rev-entry'),sec=$('seccion-perfil');
+ if(!YO){if(b)b.remove();return}
+ if(b||!sec)return;var rows=sec.querySelectorAll('.menu-row');if(!rows.length)return;var last=rows[rows.length-1];
+ b=document.createElement('button');b.id='lt-rev-entry';b.className='menu-row';b.type='button';
+ b.innerHTML='<span class="mr-icon"><svg viewBox="0 0 24 24"><path d="M3 6h18v12H3z"/><path d="M3 10h18"/></svg></span><span class="mr-text">Panel de revendedor</span><span class="mr-arrow"><svg viewBox="0 0 24 24"><path d="M8.59 16.59L13.17 12 8.59 7.41 10 6l6 6-6 6z"/></svg></span>';
+ b.onclick=abre;last.parentNode.insertBefore(b,last.nextSibling)}
+function poco(){if(!YO)return;if(YO.credito<YO.poco){var k='lt_rev_poco',t=0;try{t=Number(localStorage.getItem(k))||0}catch(e){}
+ if(Date.now()-t>3600000){try{localStorage.setItem(k,String(Date.now()))}catch(e){}aviso(YO.credito<=0?'Te quedaste sin crédito: tus clientes ven todo agotado. Agrega crédito ORO LT.':'Te queda poco crédito ('+YO.credito.toFixed(2)+' ORO LT). Agrega más para no quedarte sin ventas.','warn')}}}
+function abre(){if(!ov){ov=document.createElement('div');ov.id='lt-rev';document.body.appendChild(ov)}
+ ov.classList.add('on');document.documentElement.style.overflow='hidden';pinta();cargaYo()}
+function cierra(){if(ov)ov.classList.remove('on');document.documentElement.style.overflow=''}
+function pinta(){if(!ov||!YO)return;
+ var h='<div class="rv-top"><h2>Panel de revendedor</h2><button class="rv-x" id="rv-x" aria-label="Cerrar">×</button></div><div class="rv-tabs"><button data-t="res" class="'+(tab==='res'?'on':'')+'">Crédito</button><button data-t="pre" class="'+(tab==='pre'?'on':'')+'">Precios</button></div><div class="rv-body" id="rv-b">';
+ h+=tab==='res'?vRes():vPre();h+='</div>';
+ var sc=ov.querySelector('.rv-body');var top=sc?sc.scrollTop:0;ov.innerHTML=h;var nb=$('rv-b');if(nb&&tab===ov._t)nb.scrollTop=top;ov._t=tab;
+ $('rv-x').onclick=cierra;
+ ov.querySelectorAll('.rv-tabs button').forEach(function(b){b.onclick=function(){tab=b.getAttribute('data-t');pinta()}});
+ var bp=$('rv-pay');if(bp)bp.onclick=pagar;var bs=$('rv-save');if(bs)bs.onclick=guardar;var br=$('rv-reset');if(br)br.onclick=function(){ed={};YO.extra={};guardaExtra({}, true)}}
+function vRes(){var c=YO.credito,h='';
+ if(c<=0)h+='<div class="rv-warn bad">Sin crédito: tus clientes ven todos los juegos AGOTADOS. Agrega crédito para volver a vender.</div>';
+ else if(c<YO.poco)h+='<div class="rv-warn">Te queda poco crédito. Agrega más para no quedarte sin ventas.</div>';
+ else h+='<div class="rv-warn rv-ok">Tu tienda está activa para tus clientes.</div>';
+ h+='<div class="rv-card"><div class="rv-sub">Crédito disponible</div><div class="rv-big"><i class="lt-coin"></i>'+c.toFixed(2)+' <span style="font-size:.9rem;opacity:.7">ORO LT</span></div><div class="rv-sub">Clientes por tu enlace: '+YO.clientes+' · Recargado en total: '+YO.recargado.toFixed(2)+'</div></div>';
+ h+='<div class="rv-card"><h3>Agregar crédito ORO LT</h3><p class="rv-p">Se paga solo en USDT (BEP20). Mínimo '+YO.min+' USDT. Cada recarga de tus clientes descuenta de este crédito el precio normal de la tienda.</p><input id="rv-m" type="number" inputmode="decimal" min="'+YO.min+'" step="0.01" placeholder="Monto en USDT (mín. '+YO.min+')"><button class="rv-btn" id="rv-pay">Pagar con USDT</button></div>';
+ if(YO.mov&&YO.mov.length){h+='<div class="rv-card"><h3>Últimas recargas de crédito</h3>';YO.mov.forEach(function(m){h+='<div class="rv-row"><span class="n">+'+Number(m.lt).toFixed(2)+' ORO LT<small>'+new Date(m.t).toLocaleString()+'</small></span></div>'});h+='</div>'}
+ return h}
+function vPre(){var h='<p class="rv-p">Estos son los precios que ven <b>solo los usuarios que se registraron con tu enlace</b>. Puedes subirlos o bajarlos, pero <b>nunca por debajo de tu precio de costo</b>. Si el precio de la tienda sube, el tuyo sube con él (por defecto +'+YO.extraDef.toFixed(2)+').</p>';
+ JUEGOS.forEach(function(g){var L=typeof oLP==='function'?oLP(g[0]):[];if(!L.length)return;h+='<div class="rv-gt">'+E(g[1])+'</div>';
+  L.forEach(function(p){var base=Number(p.precioUsdt)||0;if(!(base>0))return;var k=g[0]+':'+p.id,e=YO.extra[k];e=typeof e==='number'?e:YO.extraDef;var v=ed[k]!==undefined?ed[k]:r2(base+e).toFixed(2);
+   h+='<div class="rv-row"><span class="n">'+E(p.textoDetalle||p.nombre||p.id)+' '+E(p.unidad||'')+'<small>Tu costo: '+base.toFixed(2)+'</small></span><input data-k="'+E(k)+'" data-b="'+base+'" type="number" inputmode="decimal" step="0.01" min="'+base+'" value="'+v+'"></div>'})});
+ h+='<button class="rv-btn" id="rv-save">Guardar precios</button><button class="rv-btn sec" id="rv-reset">Volver a +'+YO.extraDef.toFixed(2)+' en todos</button>';return h}
+function guardar(){var inp=ov.querySelectorAll('input[data-k]'),extra=Object.assign({},YO.extra),mal=0;
+ inp.forEach(function(i){var b=Number(i.getAttribute('data-b')),v=Number(i.value);if(!(v>=b-1e-9)){mal++;i.style.borderColor='#ff453a';return}i.style.borderColor='';extra[i.getAttribute('data-k')]=r2(v-b)});
+ if(mal){aviso('Hay '+mal+' precio(s) por debajo de tu costo. Corrígelos.','warn');return}guardaExtra(extra)}
+function guardaExtra(extra,reset){var u=me();var cuerpo={correo:u.correo,pass:u.pass,extra:extra};
+ if(reset){cuerpo.extra={};JUEGOS.forEach(function(g){var L=typeof oLP==='function'?oLP(g[0]):[];L.forEach(function(p){cuerpo.extra[g[0]+':'+p.id]=YO.extraDef})})}
+ post('/api/rev/precios',cuerpo).then(function(j){aviso(j.mensaje||'Listo');ed={};cargaYo()})}
+function pagar(){var m=Number($('rv-m').value);if(!(m>=YO.min)){aviso('El mínimo para agregar crédito es '+YO.min+' USDT','warn');return}
+ var u=me();try{mostrarCarga('Generando tu pago...')}catch(e){}
+ post('/api/usdt/orden',{correo:u.correo,monto:m,tipo:'credito'}).then(function(j){try{ocultarCarga()}catch(e){}
+  if(!j.orden){aviso(j.mensaje||'No pude generar el pago. Intenta de nuevo.');return}
+  var t=Date.now(),n=Object.assign({correo:String(u.correo).toLowerCase()},j.orden,{creada:t,expira:t+VENTANA_USDT});
+  cierra();try{guardarOrdenUSDT(n);mostrarVista('seccion-wallet-usdt');mostrarOrdenUSDT(n)}catch(e){aviso('Pago generado. Ve a Wallet → USDT para completarlo.')}
+ }).catch(function(){try{ocultarCarga()}catch(e){}aviso('Sin conexión con el servidor. Intenta de nuevo.')})}
+
+/* ===== PANEL CEO: Revendedores ===== */
+function lista(){var d=$('rv-ceo-l');if(!d)return;post('/api/rev/admin',{accion:'listar'},adm()).then(function(j){if(j._st===401){d.innerHTML='<span style="color:#ff453a">Sin permiso: entra con el acceso de administrador.</span>';return}
+ var h='';(j.lista||[]).forEach(function(r){h+='<div style="padding:8px 0;border-bottom:1px solid var(--border-color)"><b>'+E(r.nombre||r.correo)+'</b> '+(r.on?'':'<span style="color:#ff453a">(quitado)</span>')+'<br><small>'+E(r.correo)+' · Crédito: '+Number(r.credito).toFixed(2)+' ORO LT</small><br><button class="btn-icon sec" style="padding:4px 10px;margin-top:4px" data-rv="credito" data-c="'+E(r.correo)+'">± Crédito</button> '+(r.on?'<button class="btn-icon sec" style="padding:4px 10px;margin-top:4px" data-rv="quitar" data-c="'+E(r.correo)+'">Quitar</button>':'<button class="btn-icon sec" style="padding:4px 10px;margin-top:4px" data-rv="agregar" data-c="'+E(r.correo)+'">Reactivar</button>')+'</div>'});
+ d.innerHTML=h||'<span style="color:var(--text-muted)">Aún no hay revendedores.</span>'}).catch(function(){})}
+function pintaCEO(a){a.innerHTML='<div class="ceo-action-form"><h4>Revendedores</h4><p style="font-size:.74rem;color:var(--text-muted);margin:0 0 10px">Escribe el <b>correo</b> del usuario para volverlo revendedor. Solo afecta a los usuarios que se registren con su enlace de referido.</p><input id="rv-ceo-c" type="email" placeholder="correo del revendedor" autocapitalize="off" style="width:100%;margin-bottom:8px"><button class="btn-main" style="margin-top:0;--btn-c:#16b45a" data-rv="agregar">Hacer revendedor</button><div id="rv-ceo-l" style="margin-top:14px;font-size:.8rem"></div></div>';
+ a.onclick=function(ev){var b=ev.target.closest('[data-rv]');if(!b)return;var ac=b.getAttribute('data-rv'),c=(b.getAttribute('data-c')||($('rv-ceo-c')&&$('rv-ceo-c').value)||'').trim();if(!c){aviso('Escribe el correo');return}
+  var cuerpo={accion:ac,correo:c};
+  if(ac==='credito'){var m=prompt('Monto de crédito ORO LT a sumar (usa negativo para restar):');if(m===null)return;cuerpo.monto=m}
+  if(ac==='quitar'&&!confirm('¿Quitar a '+c+' como revendedor? Sus clientes volverán a tus precios.'))return;
+  post('/api/rev/admin',cuerpo,adm()).then(function(j){aviso(j.mensaje||(j._st===401?'Sin permiso: entra con el acceso de administrador':'Listo'));lista()})};
+ lista()}
+var oc=window.cargarAccionCEO;
+window.cargarAccionCEO=function(e){
+ if(e==='revendedores'){var ok=false;try{ok=esCEOUsuario()}catch(x){}if(!ok){aviso('Acceso solo para el CEO');return}
+  try{if($('seccion-ceo').style.display==='none'){mostrarVista('seccion-ceo');marcarNav('nav-btn-perfil')}}catch(x){}
+  try{$('ceo-pagina-titulo').innerText='Revendedores'}catch(x){}pintaCEO($('ceo-resultado'));return}
+ return oc.apply(this,arguments)};
+function inyecta(){var b=document.querySelector('button.ceo-btn[onclick*="mantenimiento"]');
+ if(b&&!document.querySelector('button.ceo-btn[onclick*="revendedores"]')){var n=document.createElement('button');n.className='ceo-btn';n.setAttribute('onclick',"cargarAccionCEO('revendedores')");n.textContent='Revendedores';b.parentNode.insertBefore(n,b.nextSibling)}}
+setInterval(function(){inyecta();entrada()},1500);
+try{TITULOS_CEO.revendedores='Revendedores';CEO_SOLO.push('revendedores')}catch(e){}
+cargaInfo();cargaYo();
+setInterval(function(){if(document.hidden)return;cargaInfo();cargaYo()},20000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden){cargaInfo();cargaYo()}});
+})();</script>
 </body>
 </html>
