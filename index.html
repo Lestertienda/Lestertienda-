@@ -2259,6 +2259,24 @@ try{TITULOS_CEO.bloqueos='Bloqueos';CEO_SOLO.push('bloqueos')}catch(e){}
 #lt-rev .rv-row input{width:92px;text-align:right;padding:8px}
 #lt-rev .rv-gt{font-weight:900;margin:14px 0 4px;font-size:.85rem}
 #lt-rev p.rv-p{font-size:.76rem;opacity:.75;line-height:1.45;margin:0 0 8px}
+#lt-rev .rv-tabs{overflow-x:auto;scrollbar-width:none}
+#lt-rev .rv-tabs button{flex:0 0 auto;padding:9px 13px}
+#lt-rev textarea{width:100%;box-sizing:border-box;min-height:84px;padding:11px 12px;border-radius:12px;border:1px solid var(--border-color,rgba(255,255,255,.2));background:var(--bg-input,rgba(255,255,255,.06));color:inherit;font-size:.92rem;font-family:inherit;resize:vertical}
+#lt-rev label.rv-l{display:block;font-size:.72rem;font-weight:800;opacity:.75;margin:10px 0 4px}
+#lt-rev .rv-mini{padding:7px 12px;border-radius:10px;border:0;font-weight:800;font-size:.74rem;cursor:pointer;color:#fff}
+#lt-rdep{position:fixed;inset:0;z-index:99991;display:none;flex-direction:column;background:var(--bg-main,#0b0f1a);color:var(--text-main,#fff)}
+#lt-rdep.on{display:flex}
+#lt-rdep .rv-top{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border-color,rgba(255,255,255,.12))}
+#lt-rdep .rv-top h2{flex:1;margin:0;font-size:1.05rem;font-weight:900}
+#lt-rdep .rv-x{background:none;border:0;color:inherit;font-size:1.5rem;cursor:pointer;padding:4px 8px}
+#lt-rdep .rv-body{flex:1;overflow:auto;padding:14px 16px 90px}
+#lt-rdep .rv-card{border:1px solid var(--border-color,rgba(255,255,255,.14));background:var(--bg-card,rgba(255,255,255,.04));border-radius:18px;padding:16px;margin-bottom:12px}
+#lt-rdep .dir{word-break:break-all;font-weight:800;font-size:.95rem;margin:6px 0}
+#lt-rdep p{font-size:.78rem;opacity:.78;line-height:1.45;margin:0 0 8px}
+#lt-rdep label{display:block;font-size:.72rem;font-weight:800;opacity:.75;margin:10px 0 4px}
+#lt-rdep input[type=text],#lt-rdep input[type=number]{width:100%;box-sizing:border-box;padding:11px 12px;border-radius:12px;border:1px solid var(--border-color,rgba(255,255,255,.2));background:var(--bg-input,rgba(255,255,255,.06));color:inherit;font-size:.95rem}
+#lt-rdep .rv-btn{width:100%;margin-top:12px;padding:13px;border:0;border-radius:14px;background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;font-weight:900;font-size:.92rem;cursor:pointer}
+#lt-rdep .rv-btn.sec{background:transparent;border:1px solid var(--border-color,rgba(255,255,255,.2));color:inherit}
 </style>
 <script id="lt-rev-js">(function(){
 var W=typeof WORKER_URL!=='undefined'?WORKER_URL:'https://tienda.lester-tiendadiamantes.workers.dev';
@@ -2272,10 +2290,10 @@ function post(p,b,h){return fetch(W+p,{method:'POST',headers:Object.assign({'Con
 function adm(){try{return cabecerasApi()}catch(e){return {}}}
 
 /* ===== LADO CLIENTE: precios y agotado del revendedor (solo para quien se registró con su enlace) ===== */
-var INFO=null,SIG='';
+var INFO=null,SIG='',FETCHOK=true;
 function miRev(){var u=me();if(!u||!u.referidoPor||u.rango>=1)return '';return String(u.referidoPor).toLowerCase().trim()}
 function cargaInfo(){var r=miRev();if(!r){if(INFO){INFO=null;SIG='';try{renderizarPaquetesTienda()}catch(e){}}return Promise.resolve()}
- return fetch(W+'/api/rev/info?r='+encodeURIComponent(r),{cache:'no-store'}).then(function(x){return x.json()}).then(function(j){var s=JSON.stringify(j);if(s!==SIG){SIG=s;INFO=j&&j.activo?j:null;try{renderizarPaquetesTienda()}catch(e){}}}).catch(function(){})}
+ return fetch(W+'/api/rev/info?r='+encodeURIComponent(r),{cache:'no-store'}).then(function(x){return x.json()}).then(function(j){FETCHOK=true;var s=JSON.stringify(j);if(s!==SIG){SIG=s;INFO=j&&j.activo?j:null;try{renderizarPaquetesTienda()}catch(e){}}}).catch(function(){FETCHOK=false})}
 var oLP=window.listaPaquetes;
 if(typeof oLP==='function')window.listaPaquetes=function(g){var L=oLP.apply(this,arguments);if(!INFO||!miRev())return L;var ex=INFO.extra||{};
  return L.map(function(p){var np=Object.assign({},p),base=Number(p.precioUsdt)||0;if(!(base>0))return np;var e=ex[g+':'+p.id];e=typeof e==='number'?e:0.2;
@@ -2289,10 +2307,49 @@ if(typeof oPR==='function')window.procesarRecarga=async function(){var self=this
     ofertaSeleccionada.precio=ofertaSeleccionada.moneda==='usdt'?p.precioUsdt:p.precioSaldo}}}
  return oPR.apply(self,a)};
 
+var OKINFO=false;
+var _ci=cargaInfo;
+cargaInfo=function(){return _ci().then(function(){OKINFO=FETCHOK}).then(avisos)};
+function avisos(){if(!INFO||!INFO.avisos)return;var seen=[];try{seen=JSON.parse(localStorage.getItem('lt_rev_av')||'[]')}catch(e){}var ch=false;
+ INFO.avisos.forEach(function(a){if(seen.indexOf(a.id)>=0)return;seen.push(a.id);ch=true;if(Date.now()-a.id>3600000)return;aviso(a.m);try{reproducirSonidoLester('aviso')}catch(e){}try{mostrarAvisoSistema('Lester Tienda',a.m,'rev-'+a.id)}catch(e){}});
+ if(ch)try{localStorage.setItem('lt_rev_av',JSON.stringify(seen.slice(-60)))}catch(e){}}
+var dv=null;
+function cierraDep(){if(dv)dv.classList.remove('on');document.documentElement.style.overflow=''}
+function abreDep(tipo){if(!dv){dv=document.createElement('div');dv.id='lt-rdep';document.body.appendChild(dv)}
+ var us=tipo==='usdt',dato=us?INFO.wu:INFO.tel,pr=window._ltP||{},ltp=us?(INFO.ltu>0?INFO.ltu:Number(pr.usdt)||1):(INFO.lts>0?INFO.lts:Number(pr.saldo)||325);
+ var h='<div class="rv-top"><h2>'+(us?'Depositar con USDT':'Depositar con Saldo Móvil')+'</h2><button class="rv-x" id="rd-x">×</button></div><div class="rv-body">';
+ if(!dato)h+='<div class="rv-card"><p>Este método aún no está disponible. Intenta con otro o escribe a soporte.</p></div>';
+ else{h+='<div class="rv-card"><p>'+(us?'Envía USDT por la red <b>BEP20 (BSC)</b> a esta dirección:':'Transfiere el saldo a este número:')+'</p><div class="dir">'+E(dato)+'</div><button class="rv-btn sec" id="rd-c" style="margin-top:6px">Copiar</button><p style="margin-top:10px">1 ORO LT = <b>'+ltp+'</b> '+(us?'USDT':'de saldo')+'. Cuando tu pago sea confirmado, se te acreditan los ORO LT.</p></div>'+
+  '<div class="rv-card"><label>Monto que enviaste '+(us?'(USDT)':'(saldo)')+'</label><input id="rd-m" type="number" inputmode="decimal" step="0.01" placeholder="0.00"><p id="rd-lt" style="margin-top:6px"></p><label>'+(us?'ID de la transferencia (TxID)':'ID de la transferencia o últimos dígitos')+'</label><input id="rd-r" type="text" autocapitalize="off" autocomplete="off" placeholder="'+(us?'0x…':'ID de transferencia')+'"><label>Comprobante (foto, opcional)</label><input id="rd-f" type="file" accept="image/*"><button class="rv-btn" id="rd-s">Enviar solicitud</button></div>'}
+ h+='</div>';dv.innerHTML=h;dv.classList.add('on');document.documentElement.style.overflow='hidden';
+ $('rd-x').onclick=cierraDep;
+ if(dato){$('rd-c').onclick=function(){try{copiar(dato,us?'Dirección copiada':'Número copiado')}catch(e){try{navigator.clipboard.writeText(dato)}catch(x){}aviso('Copiado')}};
+  $('rd-m').oninput=function(){var v=Number(this.value);$('rd-lt').textContent=v>0?'Recibirás aprox. '+(Math.round(v/ltp*100)/100)+' ORO LT':''};
+  $('rd-s').onclick=function(){enviaDep(tipo)}}}
+function reduce(file){return new Promise(function(ok){var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var m=1000,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.72))};im.onerror=function(){ok('')};im.src=r.result};r.onerror=function(){ok('')};r.readAsDataURL(file)})}
+async function enviaDep(tipo){var m=Number($('rd-m').value),ref=($('rd-r').value||'').trim(),f=$('rd-f').files&&$('rd-f').files[0];
+ if(!(m>0)){aviso('Escribe el monto que enviaste','warn');return}if(ref.length<4){aviso('Escribe el ID de la transferencia','warn');return}
+ var u=me();try{mostrarCarga('Enviando solicitud...')}catch(e){}
+ try{var comp='';if(f){var d=await reduce(f);if(d)comp=await subirImagen(d);if(comp&&comp.indexOf('data:')===0)comp=''}
+  var j=await post('/api/rev/deposito',{correo:u.correo,pass:u.pass,monto:m,moneda:tipo,ref:ref,comprobante:comp});try{ocultarCarga()}catch(e){}
+  if(j.ok){aviso('Solicitud enviada. Tu revendedor la revisará pronto.');cierraDep();try{sincronizar(true)}catch(e){}}else aviso(j.mensaje||'No se pudo enviar. Intenta de nuevo.')}
+ catch(e){try{ocultarCarga()}catch(x){}aviso('Sin conexión. Intenta de nuevo.')}}
+var oAV=window.abrirVistaWalletDetalle;
+if(typeof oAV==='function')window.abrirVistaWalletDetalle=function(e){
+ if(miRev()&&(e==='usdt'||e==='saldo')){var self=this,a=arguments;
+  cargaInfo().then(function(){if(INFO){abreDep(e)}else if(OKINFO){oAV.apply(self,a)}else aviso('Sin conexión. Intenta de nuevo en unos segundos.','warn')});return}
+ return oAV.apply(this,arguments)};
+
+/* Los clientes de un revendedor no pueden transferir su ORO LT a nadie */
+var oTR=window.ejecutarTransferenciaUSDT;
+if(typeof oTR==='function')window.ejecutarTransferenciaUSDT=function(){var self=this,a=arguments;
+ if(!miRev())return oTR.apply(self,a);
+ cargaInfo().then(function(){if(INFO){aviso('Tu ORO LT no se puede transferir a otros usuarios.','warn');return}oTR.apply(self,a)})};
 /* ===== LADO REVENDEDOR ===== */
-var YO=null,tab='res',ov=null,ed={};
+var YO=null,tab='res',ov=null,ed={},DEPS=[],pend=-1;
 function cargaYo(){var u=me();if(!u||!u.correo||!u.pass){YO=null;entrada();return Promise.resolve()}
- return post('/api/rev/yo',{correo:u.correo,pass:u.pass}).then(function(j){YO=j&&j.on?j:null;entrada();poco();if(ov&&ov.classList.contains('on'))pinta()}).catch(function(){})}
+ return post('/api/rev/yo',{correo:u.correo,pass:u.pass}).then(function(j){YO=j&&j.on?j:null;entrada();poco();if(YO)cargaDeps();if(ov&&ov.classList.contains('on'))pinta()}).catch(function(){})}
+function cargaDeps(){var u=me();if(!u)return;post('/api/rev/depositos',{correo:u.correo,pass:u.pass}).then(function(j){if(!j||!j.lista)return;DEPS=j.lista;var n=DEPS.filter(function(d){return d.estado==='Pendiente'}).length;if(pend>=0&&n>pend){aviso('Nueva solicitud de depósito de uno de tus clientes');try{reproducirSonidoLester('solicitud')}catch(e){}}pend=n;if(ov&&ov.classList.contains('on'))pinta()}).catch(function(){})}
 function entrada(){var b=$('lt-rev-entry'),sec=$('seccion-perfil');
  if(!YO){if(b)b.remove();return}
  if(b||!sec)return;var rows=sec.querySelectorAll('.menu-row');if(!rows.length)return;var last=rows[rows.length-1];
@@ -2305,12 +2362,12 @@ function abre(){if(!ov){ov=document.createElement('div');ov.id='lt-rev';document
  ov.classList.add('on');document.documentElement.style.overflow='hidden';pinta();cargaYo()}
 function cierra(){if(ov)ov.classList.remove('on');document.documentElement.style.overflow=''}
 function pinta(){if(!ov||!YO)return;
- var h='<div class="rv-top"><h2>Panel de revendedor</h2><button class="rv-x" id="rv-x" aria-label="Cerrar">×</button></div><div class="rv-tabs"><button data-t="res" class="'+(tab==='res'?'on':'')+'">Crédito</button><button data-t="pre" class="'+(tab==='pre'?'on':'')+'">Precios</button></div><div class="rv-body" id="rv-b">';
- h+=tab==='res'?vRes():vPre();h+='</div>';
+ var h='<div class="rv-top"><h2>Panel de revendedor</h2><button class="rv-x" id="rv-x" aria-label="Cerrar">×</button></div><div class="rv-tabs">'+[['res','Crédito'],['pre','Precios'],['dep','Depósitos'+(pend>0?' ('+pend+')':'')],['aju','Wallet'],['avi','Avisos']].map(function(t){return '<button data-t="'+t[0]+'" class="'+(tab===t[0]?'on':'')+'">'+t[1]+'</button>'}).join('')+'</div><div class="rv-body" id="rv-b">';
+ h+=tab==='res'?vRes():tab==='pre'?vPre():tab==='dep'?vDep():tab==='aju'?vAju():vAvi();h+='</div>';
  var sc=ov.querySelector('.rv-body');var top=sc?sc.scrollTop:0;ov.innerHTML=h;var nb=$('rv-b');if(nb&&tab===ov._t)nb.scrollTop=top;ov._t=tab;
  $('rv-x').onclick=cierra;
  ov.querySelectorAll('.rv-tabs button').forEach(function(b){b.onclick=function(){tab=b.getAttribute('data-t');pinta()}});
- var bp=$('rv-pay');if(bp)bp.onclick=pagar;var bs=$('rv-save');if(bs)bs.onclick=guardar;var br=$('rv-reset');if(br)br.onclick=function(){ed={};YO.extra={};guardaExtra({}, true)}}
+ var bp=$('rv-pay');if(bp)bp.onclick=pagar;var bs=$('rv-save');if(bs)bs.onclick=guardar;var br=$('rv-reset');if(br)br.onclick=function(){ed={};YO.extra={};guardaExtra({}, true)};var ba=$('rv-ajs');if(ba)ba.onclick=guardaAju;var bv=$('rv-avs');if(bv)bv.onclick=enviaAviso;ov.querySelectorAll('[data-rvd]').forEach(function(b){b.onclick=function(){resuelve(b.getAttribute('data-id'),b.getAttribute('data-rvd'))}})}
 function vRes(){var c=YO.credito,h='';
  if(c<=0)h+='<div class="rv-warn bad">Sin crédito: tus clientes ven todos los juegos AGOTADOS. Agrega crédito para volver a vender.</div>';
  else if(c<YO.poco)h+='<div class="rv-warn">Te queda poco crédito. Agrega más para no quedarte sin ventas.</div>';
@@ -2330,6 +2387,19 @@ function guardar(){var inp=ov.querySelectorAll('input[data-k]'),extra=Object.ass
 function guardaExtra(extra,reset){var u=me();var cuerpo={correo:u.correo,pass:u.pass,extra:extra};
  if(reset){cuerpo.extra={};JUEGOS.forEach(function(g){var L=typeof oLP==='function'?oLP(g[0]):[];L.forEach(function(p){cuerpo.extra[g[0]+':'+p.id]=YO.extraDef})})}
  post('/api/rev/precios',cuerpo).then(function(j){aviso(j.mensaje||'Listo');ed={};cargaYo()})}
+function vDep(){var h='<p class="rv-p">Solicitudes de ORO LT de <b>tus clientes</b>. Revisa que el pago llegó a tu wallet o a tu número y apruébalo: se le acreditan los ORO LT al cliente.</p>';
+ if(!DEPS.length)return h+'<div class="rv-card"><p class="rv-p" style="margin:0">Aún no hay solicitudes.</p></div>';
+ DEPS.forEach(function(d){var p=d.estado==='Pendiente',lt=d.moneda==='usdt'?d.monto/(YO.ltu>0?YO.ltu:1):null;
+  h+='<div class="rv-card"><b>'+E(d.usuario||d.correo)+'</b> <span style="float:right;font-size:.7rem;opacity:.7">'+E(d.estado)+'</span><div class="rv-sub">'+E(d.correo)+'</div><div style="margin:8px 0;font-weight:900">'+Number(d.monto).toFixed(2)+' '+(d.moneda==='usdt'?'USDT':'de saldo')+'</div><div class="rv-sub" style="word-break:break-all">ID / referencia: '+E(d.ref)+'</div>'+(d.comprobante?'<a href="'+E(d.comprobante)+'" target="_blank" rel="noopener" style="display:inline-block;margin-top:6px;font-size:.78rem;color:#60a5fa">Ver comprobante</a>':'')+
+  (p?'<div style="display:flex;gap:8px;margin-top:10px"><button class="rv-mini" style="background:#16b45a;flex:1" data-rvd="aprobar" data-id="'+d.id+'">Aprobar</button><button class="rv-mini" style="background:#ef4444;flex:1" data-rvd="rechazar" data-id="'+d.id+'">Rechazar</button></div>':'')+'</div>'});
+ return h}
+function resuelve(id,ac){if(ac==='rechazar'&&!confirm('¿Rechazar este depósito?'))return;if(ac==='aprobar'&&!confirm('¿Confirmas que ya recibiste este pago? Se acreditarán ORO LT al cliente.'))return;var u=me();try{mostrarCarga('Procesando...')}catch(e){}
+ post('/api/rev/resolver',{correo:u.correo,pass:u.pass,id:Number(id),accion:ac}).then(function(j){try{ocultarCarga()}catch(e){}aviso(j.mensaje||'Listo');cargaDeps();try{sincronizar(true)}catch(e){}}).catch(function(){try{ocultarCarga()}catch(e){}aviso('Sin conexión. Intenta de nuevo.')})}
+function vAju(){return '<p class="rv-p">Estos datos los ven <b>solo tus clientes</b> cuando quieren comprar ORO LT. Tú apruebas cada depósito a mano en la pestaña Depósitos.</p><div class="rv-card"><h3>Tu wallet USDT (BEP20)</h3><label class="rv-l">Dirección (0x…)</label><input id="aj-dir" type="text" autocapitalize="off" autocomplete="off" spellcheck="false" value="'+E(YO.wu||'')+'" placeholder="0x…"><h3 style="margin-top:14px">Tu número de Saldo Móvil</h3><label class="rv-l">Número de teléfono</label><input id="aj-tel" type="text" inputmode="tel" value="'+E(YO.tel||'')+'" placeholder="+53 5…"></div><div class="rv-card"><h3>Precio del ORO LT para tus clientes</h3><p class="rv-p">Cuánto paga tu cliente por 1 ORO LT. No puede ser menor al precio de la tienda. Déjalo vacío para usar el normal. Al cambiarlo, tus clientes reciben un aviso.</p><label class="rv-l">En USDT (1 ORO LT = ? USDT)</label><input id="aj-ltu" type="number" inputmode="decimal" step="0.01" value="'+(YO.ltu>0?YO.ltu:'')+'" placeholder="normal"><label class="rv-l">En saldo (1 ORO LT = ? de saldo)</label><input id="aj-lts" type="number" inputmode="decimal" step="1" value="'+(YO.lts>0?YO.lts:'')+'" placeholder="normal"></div><button class="rv-btn" id="rv-ajs">Guardar ajustes</button>'}
+function guardaAju(){var u=me();post('/api/rev/ajustes',{correo:u.correo,pass:u.pass,direccion:$('aj-dir').value,tel:$('aj-tel').value,ltu:$('aj-ltu').value,lts:$('aj-lts').value}).then(function(j){aviso(j.mensaje||'Listo');cargaYo()})}
+function vAvi(){var h='<p class="rv-p">Envía una notificación a <b>todos los usuarios que se registraron con tu enlace</b>. Les llega con sonido y desaparece sola en 1 hora.</p><div class="rv-card"><textarea id="av-m" maxlength="200" placeholder="Escribe tu mensaje…"></textarea><button class="rv-btn" id="rv-avs">Enviar aviso</button></div>';
+ if(YO.avisos&&YO.avisos.length){h+='<div class="rv-card"><h3>Enviados (últimas 24 h)</h3>';YO.avisos.forEach(function(a){h+='<div class="rv-row"><span class="n">'+E(a.m)+'<small>'+new Date(a.id).toLocaleString()+'</small></span></div>'});h+='</div>'}return h}
+function enviaAviso(){var m=($('av-m').value||'').trim();if(m.length<3){aviso('Escribe el mensaje','warn');return}var u=me();post('/api/rev/aviso',{correo:u.correo,pass:u.pass,msg:m}).then(function(j){aviso(j.mensaje||'Listo');cargaYo()})}
 function pagar(){var m=Number($('rv-m').value);if(!(m>=YO.min)){aviso('El mínimo para agregar crédito es '+YO.min+' USDT','warn');return}
  var u=me();try{mostrarCarga('Generando tu pago...')}catch(e){}
  post('/api/usdt/orden',{correo:u.correo,monto:m,tipo:'credito'}).then(function(j){try{ocultarCarga()}catch(e){}
@@ -2340,8 +2410,16 @@ function pagar(){var m=Number($('rv-m').value);if(!(m>=YO.min)){aviso('El mínim
 
 /* ===== PANEL CEO: Revendedores ===== */
 function lista(){var d=$('rv-ceo-l');if(!d)return;post('/api/rev/admin',{accion:'listar'},adm()).then(function(j){if(j._st===401){d.innerHTML='<span style="color:#ff453a">Sin permiso: entra con el acceso de administrador.</span>';return}
- var h='';(j.lista||[]).forEach(function(r){h+='<div style="padding:8px 0;border-bottom:1px solid var(--border-color)"><b>'+E(r.nombre||r.correo)+'</b> '+(r.on?'':'<span style="color:#ff453a">(quitado)</span>')+'<br><small>'+E(r.correo)+' · Crédito: '+Number(r.credito).toFixed(2)+' ORO LT</small><br><button class="btn-icon sec" style="padding:4px 10px;margin-top:4px" data-rv="credito" data-c="'+E(r.correo)+'">± Crédito</button> '+(r.on?'<button class="btn-icon sec" style="padding:4px 10px;margin-top:4px" data-rv="quitar" data-c="'+E(r.correo)+'">Quitar</button>':'<button class="btn-icon sec" style="padding:4px 10px;margin-top:4px" data-rv="agregar" data-c="'+E(r.correo)+'">Reactivar</button>')+'</div>'});
- d.innerHTML=h||'<span style="color:var(--text-muted)">Aún no hay revendedores.</span>'}).catch(function(){})}
+ var US=[],RC=[];try{US=listaUsuariosGlobales||[]}catch(e){}try{RC=(solicitudesGlobales&&solicitudesGlobales.recargas)||[]}catch(e){}
+ var lt=function(u){return Number(u.balanceUSDT!==undefined?u.balanceUSDT:u.balance)||0};
+ var L=j.lista||[],tot=0,totLT=0,h='';
+ L.forEach(function(r){var nm=String(r.nombre||'').toLowerCase(),cl=nm?US.filter(function(u){return String(u.referidoPor||'').toLowerCase().trim()===nm}):[],sum=cl.reduce(function(a,u){return a+lt(u)},0);if(r.on){tot+=cl.length;totLT+=sum}
+  var yo=US.find(function(u){return String(u.correo||'').toLowerCase()===String(r.correo).toLowerCase()});
+  h+='<div style="padding:10px 0;border-bottom:1px solid var(--border-color)"><b>'+E(r.nombre||r.correo)+'</b> '+(r.on?'':'<span style="color:#ff453a">(quitado)</span>')+'<br><small>'+E(r.correo)+'</small><br><small>Crédito: <b>'+Number(r.credito).toFixed(2)+'</b> ORO LT · Recargó en total: '+Number(r.recargado||0).toFixed(2)+(yo?' · Su saldo: '+lt(yo).toFixed(2):'')+'</small><br><small>Clientes: <b>'+cl.length+'</b> · ORO LT de sus clientes: <b>'+sum.toFixed(2)+'</b></small>'
+  +(cl.length?'<details style="margin-top:6px"><summary style="cursor:pointer;font-size:.78rem;font-weight:800">Ver clientes ('+cl.length+')</summary>'+cl.sort(function(a,b){return lt(b)-lt(a)}).map(function(u){var refs=US.filter(function(x){return String(x.referidoPor||'').toLowerCase().trim()===String(u.nombre||'').toLowerCase().trim()}).length,rec=RC.filter(function(x){return String(x.correo||'').toLowerCase()===String(u.correo||'').toLowerCase()}),comp=rec.filter(function(x){return x.estado==='Completado'}).length;
+    return '<div style="padding:6px 0;border-top:1px dashed var(--border-color);font-size:.74rem"><b>'+E(u.nombre)+'</b> · '+E(u.correo)+'<br>ORO LT: <b>'+lt(u).toFixed(2)+'</b> · Referidos: '+refs+' · Recargas: '+rec.length+' ('+comp+' completadas)</div>'}).join('')+'</details>':'')
+  +'<div style="margin-top:6px"><button class="btn-icon sec" style="padding:4px 10px" data-rv="credito" data-c="'+E(r.correo)+'">± Crédito</button> '+(r.on?'<button class="btn-icon sec" style="padding:4px 10px" data-rv="quitar" data-c="'+E(r.correo)+'">Quitar</button>':'<button class="btn-icon sec" style="padding:4px 10px" data-rv="agregar" data-c="'+E(r.correo)+'">Reactivar</button>')+'</div></div>'});
+ d.innerHTML=L.length?'<div style="padding:10px;border-radius:12px;background:rgba(37,99,235,.12);margin-bottom:6px;font-size:.8rem"><b>Resumen</b><br>Revendedores activos: <b>'+L.filter(function(r){return r.on}).length+'</b> · Clientes en total: <b>'+tot+'</b> · ORO LT de esos clientes: <b>'+totLT.toFixed(2)+'</b></div>'+h:'<span style="color:var(--text-muted)">Aún no hay revendedores.</span>'}).catch(function(){})}
 function pintaCEO(a){a.innerHTML='<div class="ceo-action-form"><h4>Revendedores</h4><p style="font-size:.74rem;color:var(--text-muted);margin:0 0 10px">Escribe el <b>correo</b> del usuario para volverlo revendedor. Solo afecta a los usuarios que se registren con su enlace de referido.</p><input id="rv-ceo-c" type="email" placeholder="correo del revendedor" autocapitalize="off" style="width:100%;margin-bottom:8px"><button class="btn-main" style="margin-top:0;--btn-c:#16b45a" data-rv="agregar">Hacer revendedor</button><div id="rv-ceo-l" style="margin-top:14px;font-size:.8rem"></div></div>';
  a.onclick=function(ev){var b=ev.target.closest('[data-rv]');if(!b)return;var ac=b.getAttribute('data-rv'),c=(b.getAttribute('data-c')||($('rv-ceo-c')&&$('rv-ceo-c').value)||'').trim();if(!c){aviso('Escribe el correo');return}
   var cuerpo={accion:ac,correo:c};
@@ -2357,11 +2435,34 @@ window.cargarAccionCEO=function(e){
  return oc.apply(this,arguments)};
 function inyecta(){var b=document.querySelector('button.ceo-btn[onclick*="mantenimiento"]');
  if(b&&!document.querySelector('button.ceo-btn[onclick*="revendedores"]')){var n=document.createElement('button');n.className='ceo-btn';n.setAttribute('onclick',"cargarAccionCEO('revendedores')");n.textContent='Revendedores';b.parentNode.insertBefore(n,b.nextSibling)}}
-setInterval(function(){inyecta();entrada()},1500);
+var ICON_REV='<svg viewBox="0 0 24 24"><path d="M4 9l1.6-5h12.8L20 9"/><path d="M4 9a2.67 2.67 0 0 0 5.33 0 2.67 2.67 0 0 0 5.34 0A2.67 2.67 0 0 0 20 9"/><path d="M5 12v8h14v-8"/><path d="M10 20v-4h4v4"/></svg>';
+function navRev(){var a=$('nav-btn-wallet');if(!a)return;
+ if(YO){if(!a._orig){a._orig={h:a.innerHTML,o:a.getAttribute('onclick')}}
+  if(a.getAttribute('data-rev')!=='1'){a.setAttribute('data-rev','1');a.removeAttribute('onclick');a.innerHTML=ICON_REV+'<span>Revendedor</span>';a.onclick=function(e){e.preventDefault();abre()}}}
+ else if(a._orig&&a.getAttribute('data-rev')==='1'){a.removeAttribute('data-rev');a.innerHTML=a._orig.h;a.onclick=null;if(a._orig.o)a.setAttribute('onclick',a._orig.o)}}
+setInterval(function(){inyecta();entrada();navRev()},1500);
 try{TITULOS_CEO.revendedores='Revendedores';CEO_SOLO.push('revendedores')}catch(e){}
 cargaInfo();cargaYo();
 setInterval(function(){if(document.hidden)return;cargaInfo();cargaYo()},20000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden){cargaInfo();cargaYo()}});
 })();</script>
+<style id="lt-estilo-nativo">
+#lt-rev,#lt-rdep{background:var(--bg-main)!important;color:var(--text-main)!important}
+#lt-rev .rv-card,#lt-rdep .rv-card{background:var(--bg-card)!important;border:1px solid var(--border-color)!important;border-radius:18px!important;box-shadow:0 4px 15px rgba(0,0,0,.08)!important}
+#lt-rev .rv-top,#lt-rdep .rv-top{border-bottom:1px solid var(--border-color)!important}
+#lt-rev .rv-top h2,#lt-rdep .rv-top h2{font-weight:900!important}
+#lt-rev .rv-tabs button{border-radius:999px!important;border:1px solid var(--border-color)!important;background:var(--bg-card)!important;color:var(--text-muted)!important;font-size:.68rem!important;letter-spacing:.5px;text-transform:uppercase;padding:7px 13px!important}
+#lt-rev .rv-tabs button.on{background:var(--accent-glow)!important;border-color:var(--accent-glow)!important;color:#04121a!important}
+#lt-rev input,#lt-rev textarea,#lt-rdep input,#lt-rdep textarea{background:var(--bg-main)!important;border:1px solid var(--border-color)!important;color:var(--text-main)!important;border-radius:12px!important;font-size:.88rem!important;outline:none}
+#lt-rev .rv-btn,#lt-rdep .rv-btn{background:var(--primary-blue)!important;color:#fff!important;border:none!important;border-radius:12px!important;font-weight:900!important;font-size:.9rem!important;box-shadow:0 4px 15px rgba(0,102,255,.3)!important}
+#lt-rev .rv-btn.sec,#lt-rdep .rv-btn.sec{background:var(--bg-card)!important;border:1px solid var(--border-color)!important;color:var(--text-main)!important;box-shadow:none!important}
+#lt-rev .rv-mini{border-radius:12px!important}
+#lt-rev .rv-row,#lt-rev .rv-warn{border-color:var(--border-color)}
+#lt-rev .rv-warn,#lt-rev .rv-warn.bad,#lt-rev .rv-ok{border-radius:12px!important}
+/* CEO: botones sin animaciones ni efectos */
+#panel-ceo-container button,#panel-ceo-container .ceo-btn,#panel-ceo-container .ceo-btn-verde,#panel-ceo-container .btn-main,#panel-ceo-container .btn-icon,#seccion-ceo button,#seccion-ceo-menu button,#seccion-ceo .ceo-btn,#seccion-ceo-menu .ceo-btn,#seccion-ceo .ceo-btn-verde,#seccion-ceo-menu .ceo-btn-verde,#seccion-ceo .btn-main,#seccion-ceo-menu .btn-main{box-shadow:none!important;filter:none!important;transform:none!important;transition:none!important;animation:none!important;text-shadow:none!important;clip-path:none!important}
+#panel-ceo-container button:hover,#panel-ceo-container button:active,#panel-ceo-container button:focus,#seccion-ceo button:hover,#seccion-ceo button:active,#seccion-ceo-menu button:hover,#seccion-ceo-menu button:active{box-shadow:none!important;filter:none!important;transform:none!important}
+#panel-ceo-container button::before,#panel-ceo-container button::after,#seccion-ceo button::before,#seccion-ceo button::after,#seccion-ceo-menu button::before,#seccion-ceo-menu button::after{content:none!important;display:none!important;animation:none!important}
+</style>
 </body>
 </html>
