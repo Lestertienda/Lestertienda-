@@ -97,6 +97,7 @@ async function editarKv(env, clave, fn) {
 async function marcarCambio(env) {
   await env.DB.prepare("INSERT INTO kv (k, v) VALUES ('ver', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v")
     .bind(String(Date.now())).run();
+  try { await revProcesar(env); } catch (e) { /* no crítico: se repite en el cron */ }
 }
 
 // ---------- Acreditar ----------
@@ -112,6 +113,17 @@ async function acreditar(env, orden, txid, recibidoUnidades) {
   const monto = Math.round(Number(recibidoUnidades / (10n ** 12n)) / 10000) / 100; // a 2 decimales
   const correo = orden.correo.toLowerCase().trim();
   const prLT = await preciosLT(env);
+
+  // Si la orden era "agregar crédito" de un revendedor, el dinero va a su crédito ORO LT (no a su saldo)
+  let drev = null;
+  try { drev = await leerKv(env, 'rev'); } catch (e) { drev = null; }
+  if (drev && drev.ord && drev.ord[orden.id]) {
+    let okRev = false;
+    try { okRev = await revAcreditarOrden(env, orden, parseFloat((monto / prLT.usdt).toFixed(2)), txid); } catch (e) { okRev = false; }
+    if (!okRev) { await env.DB.prepare("UPDATE pagos_usdt SET estado = 'error_credito' WHERE id = ?").bind(orden.id).run(); return false; }
+    try { await marcarCambio(env); } catch (e) {}
+    return true;
+  }
 
   const okUsuario = await editarKv(env, 'usuarios', (lista) => {
     if (!Array.isArray(lista)) return null;
@@ -278,13 +290,22 @@ async function rutaUsdt(req, env, ruta, url) {
     const usuario = Array.isArray(lista) ? lista.find((x) => String(x.correo || '').toLowerCase().trim() === correo) : null;
     if (!usuario) return json({ mensaje: 'Tu cuenta aún no está sincronizada. Espera unos segundos e inténtalo otra vez.' }, 404);
 
+    // Agregar crédito ORO LT (solo revendedores, mínimo 25 USDT)
+    const esCred = cuerpo.tipo === 'credito';
+    const dr0 = await revLeer(env);
+    if (esCred) {
+      const R = dr0.r[correo];
+      if (!R || !R.on) return json({ mensaje: 'Tu cuenta no es de revendedor' }, 403);
+      if (!(monto >= REV_MIN)) return json({ mensaje: 'El mínimo para agregar crédito es ' + REV_MIN + ' USDT' }, 400);
+    }
+
     const ahora = Date.now();
     const { results: abiertas } = await env.DB.prepare(
       "SELECT * FROM pagos_usdt WHERE estado = 'pendiente' AND creado > ?"
     ).bind(ahora - VIGENCIA_MS).all();
 
-    // Si ya tiene una orden abierta por el mismo monto, se reutiliza
-    const igual = abiertas.find((o) => o.correo === correo && Math.abs(o.monto_base - monto) < 0.001);
+    // Si ya tiene una orden abierta por el mismo monto (y del mismo tipo), se reutiliza
+    const igual = abiertas.find((o) => o.correo === correo && Math.abs(o.monto_base - monto) < 0.001 && !!dr0.ord[o.id] === esCred);
     if (igual) return json({ orden: vistaOrden(igual, env) });
     // Las demás órdenes abiertas de este usuario se cancelan: solo puede tener una activa
     const mias = abiertas.filter((o) => o.correo === correo);
@@ -315,6 +336,16 @@ async function rutaUsdt(req, env, ruta, url) {
       "INSERT INTO pagos_usdt (id, correo, usuario, monto_base, monto_unico, estado, creado, bloque_ini) VALUES (?, ?, ?, ?, ?, 'pendiente', ?, ?)"
     ).bind(id, correo, usuario.nombre || correo, monto, unico, ahora, bloque).run();
     const fila = await env.DB.prepare('SELECT * FROM pagos_usdt WHERE id = ?').bind(id).first();
+    if (esCred) {
+      await editarKv(env, 'rev', (doc) => {
+        if (!doc || !doc.r) return null;
+        doc.ord = doc.ord || {};
+        doc.ord[id] = ahora;
+        const ids = Object.keys(doc.ord).sort((a, b) => doc.ord[a] - doc.ord[b]);
+        while (ids.length > 60) delete doc.ord[ids.shift()];
+        return doc;
+      });
+    }
     return json({ orden: vistaOrden(fila, env) });
   }
 
@@ -2142,6 +2173,254 @@ async function rutaGate(req, env, url) {
   return json({ mensaje: 'Ruta no encontrada' }, 404);
 }
 
+// =====================================================================
+//  REVENDEDORES
+//  Todo vive aparte, en la clave 'rev' (solo el Worker la edita, de forma atómica):
+//   r[correo] = { on, n (nombre), desde, credito (ORO LT), recargado, extra{juego:id -> +precio}, tel, wu, ltu, lts, mov[] }
+//   led[idRecarga] = { r, m, e:'c'|'d' }   (crédito cobrado / devuelto: nunca se cobra dos veces)
+//   ord[idOrdenUSDT] = ts                  (órdenes de "agregar crédito")
+// =====================================================================
+const REV_MIN = 25;        // depósito mínimo de crédito (USDT)
+const REV_POCO = 10;       // aviso de crédito bajo (ORO LT)
+const REV_EXTRA_DEF = 0.2; // subida automática sobre tu precio
+const rl = (x) => String(x || '').toLowerCase().trim();
+const r2 = (n) => Math.round(Number(n) * 100) / 100;
+async function revLeer(env) {
+  const d = await leerKv(env, 'rev');
+  return d && d.r ? { r: d.r, led: d.led || {}, ord: d.ord || {} } : { r: {}, led: {}, ord: {} };
+}
+function revBase(cfg, rec) {
+  const clave = NOMBRE_A_CLAVE[rec.juego];
+  if (!clave) return null;
+  const pk = paquetesPedido(cfg, clave).find((p) => String(p.id) === String(rec.paqueteId));
+  const v = pk ? Number(pk.precioUsdt) : NaN;
+  return v > 0 ? v : null;
+}
+async function revAcreditarOrden(env, orden, lt, txid) {
+  return await editarKv(env, 'rev', (doc) => {
+    if (!doc || !doc.r || !doc.ord || !doc.ord[orden.id]) return null;
+    const R = doc.r[rl(orden.correo)];
+    if (!R || !R.on) return null;
+    R.credito = r2((R.credito || 0) + lt);
+    R.recargado = r2((R.recargado || 0) + lt);
+    R.mov = [{ t: Date.now(), lt, txid: String(txid || '').slice(0, 70) }].concat(R.mov || []).slice(0, 30);
+    delete doc.ord[orden.id];
+    return doc;
+  });
+}
+// Cobra el crédito de cada recarga nueva de los clientes de un revendedor y lo devuelve si la recarga se cancela
+async function revProcesar(env) {
+  const d0 = await leerKv(env, 'rev');
+  if (!d0 || !d0.r || !Object.values(d0.r).some((x) => x && x.on)) return;
+  const [sol, usuarios, cfg] = await Promise.all([leerKv(env, 'solicitudes'), leerKv(env, 'usuarios'), leerKv(env, 'config')]);
+  if (!sol || !Array.isArray(sol.recargas) || !Array.isArray(usuarios)) return;
+  const porNombre = new Map(), nombres = {};
+  for (const [correo, R] of Object.entries(d0.r)) {
+    const u = usuarios.find((x) => rl(x.correo) === correo);
+    if (u) { nombres[correo] = rl(u.nombre); if (R.on) porNombre.set(rl(u.nombre), correo); }
+  }
+  const cliente = new Map();
+  for (const u of usuarios) { const p = rl(u.referidoPor); if (p && porNombre.has(p)) cliente.set(rl(u.correo), porNombre.get(p)); }
+  const tareas = [];
+  for (const rec of sol.recargas) { const rv = cliente.get(rl(rec.correo)); if (rv) tareas.push({ rec, rv }); }
+  await editarKv(env, 'rev', (doc) => {
+    if (!doc || !doc.r) return null;
+    doc.led = doc.led || {};
+    let cambio = false;
+    for (const [c, n] of Object.entries(nombres)) if (doc.r[c] && doc.r[c].n !== n) { doc.r[c].n = n; cambio = true; }
+    for (const { rec, rv } of tareas) {
+      const R = doc.r[rv];
+      if (!R || !R.on) continue;
+      const id = String(rec.id), L = doc.led[id];
+      if (!L) {
+        if (rec.estado === 'Cancelado' || Number(rec.id) < (R.desde || 0)) continue;
+        const m = revBase(cfg, rec);
+        if (!(m > 0)) continue;
+        R.credito = r2((R.credito || 0) - m);
+        doc.led[id] = { r: rv, m, e: 'c' };
+        cambio = true;
+      } else if (L.e === 'c' && rec.estado === 'Cancelado') {
+        const R2 = doc.r[L.r];
+        if (R2) R2.credito = r2((R2.credito || 0) + L.m);
+        L.e = 'd'; cambio = true;
+      }
+    }
+    const ids = Object.keys(doc.led);
+    if (ids.length > 4000) { ids.sort((a, b) => Number(a) - Number(b)); for (const k of ids.slice(0, ids.length - 3000)) delete doc.led[k]; cambio = true; }
+    return cambio ? doc : null;
+  });
+}
+function revVistaPublica(R, pr) {
+  const hace = Date.now() - 24 * 3600 * 1000;
+  // el precio del ORO LT del revendedor nunca queda por debajo del tuyo, aunque tú lo subas después
+  const ltuEf = pr ? Math.max(Number(R.ltu) || 0, pr.usdt) : (R.ltu || 0), ltsEf = pr ? Math.max(Number(R.lts) || 0, pr.saldo) : (R.lts || 0);
+  return { activo: true, credito: R.credito || 0, extra: R.extra || {}, tel: R.tel || '', wu: R.wu || '', ltu: ltuEf, lts: ltsEf, avisos: (R.avisos || []).filter((a) => a.id > hace).slice(0, 5) };
+}
+const revAviso = (R, m) => { R.avisos = [{ id: Date.now(), m: String(m).slice(0, 220) }].concat(R.avisos || []).slice(0, 20); };
+async function rutaRev(req, env, url) {
+  const ruta = url.pathname;
+  if (ruta === '/api/rev/info' && req.method === 'GET') {
+    const n = rl(url.searchParams.get('r'));
+    const d = await leerKv(env, 'rev');
+    const R = n && d && d.r ? Object.values(d.r).find((x) => x && x.on && x.n === n) : null;
+    return json(R ? revVistaPublica(R, await preciosLT(env)) : { activo: false });
+  }
+  let c; try { c = await req.json(); } catch (e) { return json({ mensaje: 'JSON no válido' }, 400); }
+  if (ruta === '/api/rev/admin') {
+    if (!(await tokenAdminValido(req, env)) && !esAdmin(req, env)) return json({ mensaje: 'No autorizado' }, 401);
+    const accion = String(c.accion || '');
+    const d = await revLeer(env);
+    if (accion === 'listar') return json({ lista: Object.entries(d.r).map(([correo, R]) => ({ correo, nombre: R.n || '', on: !!R.on, credito: R.credito || 0, recargado: R.recargado || 0 })) });
+    const correo = rl(c.correo);
+    const usuarios = (await leerKv(env, 'usuarios')) || [];
+    const u = Array.isArray(usuarios) ? usuarios.find((x) => rl(x.correo) === correo) : null;
+    if (!u) return json({ mensaje: 'No encontré a ese usuario por correo' }, 404);
+    if (accion === 'agregar') {
+      const guardado = await editarKv(env, 'rev', (doc) => {
+        const dd = doc && doc.r ? doc : { r: {}, led: {}, ord: {} };
+        const R = dd.r[correo] || { credito: 0, recargado: 0, extra: {}, mov: [] };
+        R.on = true; R.n = rl(u.nombre); R.desde = Date.now();
+        dd.r[correo] = R;
+        return dd;
+      });
+      return json(guardado ? { ok: true, mensaje: 'Ahora es revendedor' } : { mensaje: 'No se pudo guardar, intenta otra vez' }, guardado ? 200 : 500);
+    }
+    if (accion === 'quitar') {
+      const ok = await editarKv(env, 'rev', (doc) => { if (!doc || !doc.r || !doc.r[correo]) return null; doc.r[correo].on = false; return doc; });
+      return json({ ok: true, mensaje: ok ? 'Revendedor quitado' : 'No era revendedor' });
+    }
+    if (accion === 'credito') {
+      const m = r2(c.monto);
+      if (!(Math.abs(m) > 0) || Math.abs(m) > 100000) return json({ mensaje: 'Monto no válido' }, 400);
+      const ok = await editarKv(env, 'rev', (doc) => { if (!doc || !doc.r || !doc.r[correo]) return null; doc.r[correo].credito = r2((doc.r[correo].credito || 0) + m); return doc; });
+      return json({ ok, mensaje: ok ? 'Crédito ajustado' : 'No es revendedor' });
+    }
+    return json({ mensaje: 'Acción no válida' }, 400);
+  }
+  // Rutas de un CLIENTE de revendedor: pedir un depósito (llega al revendedor, no a ti)
+  if (ruta === '/api/rev/deposito') {
+    const cl = await chatAuth(env, c, false);
+    if (!cl) return json({ mensaje: 'Sesión no válida' }, 401);
+    const usuarios = (await leerKv(env, 'usuarios')) || [];
+    const yo = Array.isArray(usuarios) ? usuarios.find((x) => rl(x.correo) === cl.correo) : null;
+    const dd = await revLeer(env);
+    const par = yo && yo.referidoPor ? Object.entries(dd.r).find(([k, x]) => x.on && x.n === rl(yo.referidoPor)) : null;
+    if (!par) return json({ mensaje: 'Tu cuenta no pertenece a un revendedor' }, 403);
+    const moneda = c.moneda === 'saldo' ? 'saldo' : 'usdt';
+    const monto = r2(c.monto);
+    if (!(monto > 0) || monto > 1000000) return json({ mensaje: 'Monto no válido' }, 400);
+    if (moneda === 'usdt' && monto < 0.5) return json({ mensaje: 'El mínimo es 0.5 USDT' }, 400);
+    const ref = String(c.ref || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120);
+    if (ref.length < 4) return json({ mensaje: 'Escribe el ID de la transferencia o los últimos dígitos' }, 400);
+    const comp = typeof c.comprobante === 'string' && c.comprobante.startsWith(url.origin + '/') ? c.comprobante.slice(0, 300) : '';
+    let id = 0;
+    const ok = await editarKv(env, 'solicitudes', (sol) => {
+      const x = sol && typeof sol === 'object' ? sol : { recargas: [], depositos: [] };
+      if (!Array.isArray(x.depositos)) x.depositos = []; if (!Array.isArray(x.recargas)) x.recargas = [];
+      if (x.depositos.filter((q) => q.rev === par[0] && rl(q.correo) === cl.correo && q.estado === 'Pendiente').length >= 5) return null;
+      id = Date.now(); while (x.depositos.some((q) => q.id === id)) id++;
+      x.depositos.push({ id, correo: cl.correo, usuario: yo.nombre || cl.correo, monto, moneda, telefonoTransfirio: ref, comprobante: comp, estado: 'Pendiente', rev: par[0], fecha: new Date().toISOString() });
+      return x;
+    });
+    if (!ok) return json({ mensaje: 'Tienes demasiados depósitos pendientes o hubo un error. Intenta de nuevo.' }, 429);
+    await marcarCambio(env);
+    return json({ ok: true, id });
+  }
+  // Rutas del propio revendedor (correo + contraseña, igual que el chat)
+  const a = await chatAuth(env, c, false);
+  if (!a) return json({ mensaje: 'Sesión no válida' }, 401);
+  const d = await revLeer(env);
+  const R = d.r[a.correo];
+  if (!R || !R.on) return json({ on: false });
+  if (ruta === '/api/rev/yo') {
+    const usuarios = (await leerKv(env, 'usuarios')) || [];
+    const n = rl(R.n);
+    const clientes = Array.isArray(usuarios) ? usuarios.filter((x) => rl(x.referidoPor) === n && n).length : 0;
+    return json(Object.assign({ on: true, nombre: R.n || '', clientes, recargado: R.recargado || 0, mov: R.mov || [], min: REV_MIN, poco: REV_POCO, extraDef: REV_EXTRA_DEF }, revVistaPublica(R, await preciosLT(env))));
+  }
+  if (ruta === '/api/rev/ajustes') {
+    const pr = await preciosLT(env);
+    const dir = String(c.direccion || '').trim().slice(0, 120), tel = String(c.tel || '').replace(/[^\d+ ]/g, '').trim().slice(0, 25);
+    let ltu = r2(c.ltu), lts = r2(c.lts);
+    if (!(ltu > 0)) ltu = 0; if (!(lts > 0)) lts = 0;
+    if (ltu && ltu < pr.usdt) return json({ mensaje: 'El precio del ORO LT en USDT no puede ser menor a ' + pr.usdt }, 400);
+    if (lts && lts < pr.saldo) return json({ mensaje: 'El precio del ORO LT en saldo no puede ser menor a ' + pr.saldo }, 400);
+    if (dir && !/^0x[0-9a-fA-F]{40}$/.test(dir)) return json({ mensaje: 'La dirección USDT BEP20 debe empezar con 0x y tener 42 caracteres' }, 400);
+    const ok = await editarKv(env, 'rev', (doc) => {
+      if (!doc || !doc.r || !doc.r[a.correo]) return null;
+      const X = doc.r[a.correo], cambio = (X.ltu || 0) !== ltu || (X.lts || 0) !== lts;
+      X.wu = dir; X.tel = tel; X.ltu = ltu; X.lts = lts;
+      if (cambio) revAviso(X, 'Cambió el precio del ORO LT: 1 ORO LT = ' + (ltu || pr.usdt) + ' USDT / ' + (lts || pr.saldo) + ' de saldo.');
+      return doc;
+    });
+    return json({ ok, mensaje: ok ? 'Ajustes guardados' : 'No se pudo guardar' }, ok ? 200 : 500);
+  }
+  if (ruta === '/api/rev/aviso') {
+    const m = String(c.msg || '').replace(/[\u0000-\u001f]/g, ' ').trim();
+    if (m.length < 3) return json({ mensaje: 'Escribe el mensaje' }, 400);
+    const ok = await editarKv(env, 'rev', (doc) => { if (!doc || !doc.r || !doc.r[a.correo]) return null; revAviso(doc.r[a.correo], m); return doc; });
+    return json({ ok, mensaje: ok ? 'Aviso enviado a tus clientes' : 'No se pudo enviar' });
+  }
+  if (ruta === '/api/rev/depositos') {
+    const sol = (await leerKv(env, 'solicitudes')) || {};
+    const lista = (Array.isArray(sol.depositos) ? sol.depositos : []).filter((q) => q.rev === a.correo).slice(-100).reverse()
+      .map((q) => ({ id: q.id, usuario: q.usuario, correo: q.correo, monto: q.monto, moneda: q.moneda, ref: q.telefonoTransfirio, comprobante: q.comprobante || '', estado: q.estado, fecha: q.fecha || '' }));
+    return json({ lista });
+  }
+  if (ruta === '/api/rev/resolver') {
+    const id = Number(c.id), aprobar = c.accion === 'aprobar';
+    if (!id) return json({ mensaje: 'Falta el depósito' }, 400);
+    const pr = await preciosLT(env);
+    const ltu = Math.max(Number(R.ltu) || 0, pr.usdt), lts = Math.max(Number(R.lts) || 0, pr.saldo);
+    const usuarios = (await leerKv(env, 'usuarios')) || [];
+    let dep = null, lt = 0, motivo = '';
+    const marcado = await editarKv(env, 'solicitudes', (sol) => {
+      dep = null; motivo = '';
+      if (!sol || !Array.isArray(sol.depositos)) return null;
+      const q = sol.depositos.find((x) => x.id === id && x.rev === a.correo);
+      if (!q) { motivo = 'No encontré ese depósito'; return null; }
+      if (q.estado !== 'Pendiente') { motivo = 'Ese depósito ya fue ' + q.estado.toLowerCase(); return null; }
+      const cli = Array.isArray(usuarios) ? usuarios.find((x) => rl(x.correo) === rl(q.correo)) : null;
+      if (!cli || rl(cli.referidoPor) !== rl(R.n)) { motivo = 'Ese usuario ya no es tu cliente'; return null; }
+      q.estado = aprobar ? 'Aprobado' : 'Cancelado'; q.por = 'revendedor';
+      if (aprobar) { lt = r2((q.moneda === 'usdt' ? Number(q.monto) / ltu : Number(q.monto) / lts)); delete q.comprobante; }
+      dep = q;
+      return sol;
+    });
+    if (!marcado || !dep) return json({ mensaje: motivo || 'No se pudo procesar, intenta de nuevo' }, 400);
+    if (aprobar) {
+      const okU = lt > 0 && await editarKv(env, 'usuarios', (lista) => {
+        if (!Array.isArray(lista)) return null;
+        const u = lista.find((x) => rl(x.correo) === rl(dep.correo));
+        if (!u) return null;
+        const antes = u.balanceUSDT === undefined ? (u.balance || 0) : u.balanceUSDT;
+        u.balanceUSDT = parseFloat((antes + lt).toFixed(2)); u.balance = u.balanceUSDT;
+        if (u.balanceCUP === undefined) u.balanceCUP = 0;
+        return lista;
+      });
+      if (!okU) {
+        await editarKv(env, 'solicitudes', (sol) => { const q = sol && sol.depositos && sol.depositos.find((x) => x.id === id); if (!q) return null; q.estado = 'Pendiente'; return sol; });
+        return json({ mensaje: 'No se pudo acreditar el saldo al cliente. Intenta de nuevo.' }, 500);
+      }
+    }
+    await marcarCambio(env);
+    return json({ ok: true, lt, mensaje: aprobar ? 'Aprobado: se acreditaron ' + lt + ' ORO LT al cliente' : 'Depósito rechazado' });
+  }
+  if (ruta === '/api/rev/precios') {
+    const nuevo = {};
+    const ent = c.extra && typeof c.extra === 'object' ? Object.entries(c.extra) : [];
+    if (ent.length > 400) return json({ mensaje: 'Demasiados cambios' }, 400);
+    for (const [k, v] of ent) {
+      const x = r2(v);
+      if (!/^[a-z]+:[\w-]{1,40}$/i.test(k) || !(x >= 0) || x > 1000) continue; // nunca por debajo de tu precio (extra >= 0)
+      nuevo[k] = x;
+    }
+    const ok = await editarKv(env, 'rev', (doc) => { if (!doc || !doc.r || !doc.r[a.correo]) return null; doc.r[a.correo].extra = Object.assign({}, doc.r[a.correo].extra || {}, nuevo); return doc; });
+    return json({ ok, mensaje: ok ? 'Precios guardados' : 'No se pudo guardar' }, ok ? 200 : 500);
+  }
+  return json({ mensaje: 'Ruta no encontrada' }, 404);
+}
+
 export default {
   async fetch(req, env, ctx) {
     // Si la petición viene de una página web (trae Origin) que NO es tu tienda, se corta aquí.
@@ -2163,6 +2442,9 @@ export default {
           if (gq.ip.some((x) => x.ip === ipq) && !(await tokenAdminValido(req, env))) return json({ ipBloqueada: true, mensaje: 'IP bloqueada' }, 403);
         }
       } catch (e) { /* si falla la comprobación, no se corta a nadie */ }
+    }
+    if (ruta.startsWith('/api/rev/')) {
+      try { return await rutaRev(req, env, url); } catch (e) { return json({ mensaje: 'Error del servidor' }, 500); }
     }
     if (ruta === '/api/gate' || ruta === '/api/gate/admin') {
       try { return await rutaGate(req, env, url); } catch (e) { return json({ ipBloqueada: false, bloqueado: false, mant: { on: false } }); }
@@ -2254,6 +2536,7 @@ export default {
         .map((k) => env.DB.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(k, JSON.stringify(cuerpo[k])));
       sentencias.push(env.DB.prepare("INSERT INTO kv (k, v) VALUES ('ver', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(String(Date.now())));
       if (sentencias.length) await env.DB.batch(sentencias);
+      try { await revProcesar(env); } catch (e) { /* se repite en el cron */ }
       return json({ ok: true });
     }
 
@@ -2265,6 +2548,7 @@ export default {
     ctx.waitUntil((async () => {
       try { await escanear(env, true); } catch (e) { /* se reintenta al minuto siguiente */ }
       try { await limpiar(env); } catch (e) {}
+      try { await revProcesar(env); } catch (e) {}
       try { await g2RevisarSaldo(env); } catch (e) {}
       try { await g2Cola(env); } catch (e) {}
       try { await g2Respaldo(env); } catch (e) {}
