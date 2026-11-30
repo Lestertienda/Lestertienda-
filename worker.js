@@ -525,9 +525,9 @@ const PAQ_EXTRAS = [
   { id: 102, nombre: 'Membresía mensual', diamantesNum: 0, precioUsdt: 10, precioSaldo: 3250, textoDetalle: 'Mensual', unidad: 'Membresía', imagen: '', extra: true, patron: 'monthly(?!.*lite)' },
   { id: 103, nombre: 'Pase Booyah', diamantesNum: 0, precioUsdt: 3.8, precioSaldo: 1240, textoDetalle: 'Pase Booyah', unidad: 'Booyah Pass', imagen: '', extra: true, patron: 'booyah' }
 ];
-function paquetesPedido(cfg, clave) {
+function paquetesPedido(cfg, clave, ffid) {
   const extras = clave === 'freefire' ? ((cfg && Array.isArray(cfg.paquetesExtras) && cfg.paquetesExtras.length) ? cfg.paquetesExtras : PAQ_EXTRAS) : [];
-  return paquetesDe(cfg, clave).concat(extras);
+  return paquetesDe(cfg, clave).concat(extras).concat(clave === 'freefire' ? ffidPkgs(ffid, null) : []);
 }
 
 let g2TablasListas = false;
@@ -741,6 +741,7 @@ async function g2PedirUnico(env, origen, cuerpo, forzar) {
   const recargaId = String(cuerpo.id || '');
   const correo = String(cuerpo.correo || '').toLowerCase().trim();
   const [sol, cfg] = await Promise.all([leerKv(env, 'solicitudes'), leerKv(env, 'config')]);
+  const ffidDoc = await leerKv(env, 'ffid').catch(() => null);
   const rec = sol && Array.isArray(sol.recargas) ? sol.recargas.find((r) => String(r.id) === recargaId) : null;
   if (!rec || String(rec.correo || '').toLowerCase().trim() !== correo) return { resultado: 'no_encontrada' };
   if (rec.estado !== 'Pendiente') return { resultado: 'no_pendiente' };
@@ -757,8 +758,13 @@ async function g2PedirUnico(env, origen, cuerpo, forzar) {
     code = b.code || candidatos[0];
   }
   if (!code) return { resultado: 'manual', mensaje: 'No se pudo obtener el juego en G2Bulk (se reintenta)' };
-  const pkg = paquetesPedido(cfg, clave).find((p) => String(p.id) === String(rec.paqueteId));
+  const pkg = paquetesPedido(cfg, clave, ffidDoc).find((p) => String(p.id) === String(rec.paqueteId));
   if (!pkg) return { resultado: 'manual', mensaje: 'Paquete no encontrado en el catálogo', def: true };
+  if (pkg.region === 'ID') { // Free Fire Indonesia: siempre se pide en el juego de Indonesia de G2Bulk
+    const ic = await ffidCodigo(env);
+    if (!ic) return { resultado: 'manual', mensaje: 'Free Fire Indonesia no se encontró en G2Bulk (se reintenta)' };
+    code = ic;
+  }
   // Catálogo en caché (rápido); si no aparece el paquete se vuelve a pedir fresco una vez
   let entrada = emparejar(env, clave, pkg, await g2Catalogo(env, code, false));
   if (!entrada) entrada = emparejar(env, clave, pkg, await g2Catalogo(env, code, true));
@@ -1138,6 +1144,24 @@ async function esAdminG2(req, env, url) {
 async function rutaG2(req, env, ruta, url, ctx) {
   const leer = async () => { try { return await req.json(); } catch (e) { return null; } };
   if (ruta === '/api/g2/webhook' && req.method === 'POST') return await g2Webhook(req, env);
+  // Solo lectura (admin): lista los productos de Roblox del proveedor con su número, para armar el catálogo de tarjetas
+  if (ruta === '/api/g2/roblox-productos' && req.method === 'GET') {
+    // Catálogo público de G2Bulk (no requiere llave y no expone datos privados): sin clave de admin
+    try {
+      const out = []; let pagina = 1, total = 1, muestra = null;
+      while (pagina <= total && pagina <= 20) {
+        const r = await g2(env, '/v1/products?page=' + pagina + '&limit=100', { timeout: 9000 });
+        if (r.status !== 200) return json({ mensaje: 'G2Bulk respondió ' + r.status, detalle: r.texto });
+        const d = r.data || {};
+        const lista = Array.isArray(d.products) ? d.products : (Array.isArray(d.data) ? d.data : (Array.isArray(d.items) ? d.items : []));
+        if (!muestra && lista[0]) muestra = lista[0];
+        for (const p of lista) { if (/roblox/i.test(JSON.stringify(p))) out.push(p); }
+        const pg = d.pagination || {};
+        total = Number(pg.total_pages || 1) || 1; pagina++;
+      }
+      return json({ total: out.length, productos: out, ejemplo_forma: muestra });
+    } catch (e) { return json({ mensaje: 'Error: ' + String((e && e.message) || e) }); }
+  }
   if (ruta === '/api/g2/validar' && req.method === 'POST') {
     const c = await leer(); if (!c) return json({ mensaje: 'JSON no válido' }, 400);
     try { return json(await g2Validar(env, c)); } catch (e) { return json({ estado: 'error' }); }
@@ -2189,10 +2213,10 @@ async function revLeer(env) {
   const d = await leerKv(env, 'rev');
   return d && d.r ? { r: d.r, led: d.led || {}, ord: d.ord || {} } : { r: {}, led: {}, ord: {} };
 }
-function revBase(cfg, rec) {
+function revBase(cfg, rec, ffid) {
   const clave = NOMBRE_A_CLAVE[rec.juego];
   if (!clave) return null;
-  const pk = paquetesPedido(cfg, clave).find((p) => String(p.id) === String(rec.paqueteId));
+  const pk = paquetesPedido(cfg, clave, ffid).find((p) => String(p.id) === String(rec.paqueteId));
   const v = pk ? Number(pk.precioUsdt) : NaN;
   return v > 0 ? v : null;
 }
@@ -2213,6 +2237,7 @@ async function revProcesar(env) {
   const d0 = await leerKv(env, 'rev');
   if (!d0 || !d0.r || !Object.values(d0.r).some((x) => x && x.on)) return;
   const [sol, usuarios, cfg] = await Promise.all([leerKv(env, 'solicitudes'), leerKv(env, 'usuarios'), leerKv(env, 'config')]);
+  const ffidDocR = await leerKv(env, 'ffid').catch(() => null);
   if (!sol || !Array.isArray(sol.recargas) || !Array.isArray(usuarios)) return;
   const porNombre = new Map(), nombres = {};
   for (const [correo, R] of Object.entries(d0.r)) {
@@ -2234,7 +2259,7 @@ async function revProcesar(env) {
       const id = String(rec.id), L = doc.led[id];
       if (!L) {
         if (rec.estado === 'Cancelado' || Number(rec.id) < (R.desde || 0)) continue;
-        const m = revBase(cfg, rec);
+        const m = revBase(cfg, rec, ffidDocR);
         if (!(m > 0)) continue;
         R.credito = r2((R.credito || 0) - m);
         doc.led[id] = { r: rv, m, e: 'c' };
@@ -2257,6 +2282,363 @@ function revVistaPublica(R, pr) {
   return { activo: true, credito: R.credito || 0, extra: R.extra || {}, tel: R.tel || '', wu: R.wu || '', ltu: ltuEf, lts: ltsEf, avisos: (R.avisos || []).filter((a) => a.id > hace).slice(0, 5) };
 }
 const revAviso = (R, m) => { R.avisos = [{ id: Date.now(), m: String(m).slice(0, 220) }].concat(R.avisos || []).slice(0, 20); };
+// =====================================================================
+//  ROBLOX: TARJETAS DE REGALO (G2Bulk /v1/products). El código se entrega en la web.
+//  Catálogo propio (regiones y precios en ORO LT); el CEO puede cambiar precio, agotar u ocultar.
+// =====================================================================
+const RBX_REGIONES = [
+  { id: 'GLOBAL', nombre: 'Global', bandera: '🌍', estado: 'activo' },
+  { id: 'US', nombre: 'Estados Unidos', bandera: '🇺🇸', estado: 'activo' },
+  { id: 'SA', nombre: 'Arabia Saudita', bandera: '🇸🇦', estado: 'activo' },
+  { id: 'AE', nombre: 'Emiratos Árabes Unidos', bandera: '🇦🇪', estado: 'activo' },
+  { id: 'EU', nombre: 'Europa', bandera: '🇪🇺', estado: 'proximamente' },
+  { id: 'MY', nombre: 'Malasia', bandera: '🇲🇾', estado: 'proximamente' },
+  { id: 'ID', nombre: 'Indonesia', bandera: '🇮🇩', estado: 'proximamente' },
+];
+// r = región, n = nombre visible, pid = número de producto en G2Bulk, tit = título exacto en G2Bulk (se comprueba antes de comprar), lt = precio en ORO LT
+const RBX_ITEMS = [
+  { r: 'GLOBAL', n: '50 Robux', pid: 1201, tit: '50 Robux Global', lt: 1.44 },
+  { r: 'GLOBAL', n: '100 Robux', pid: 1170, tit: '100 Robux Global', lt: 2.11 },
+  { r: 'GLOBAL', n: '200 Robux', pid: 1171, tit: '200 Robux Global', lt: 3.12 },
+  { r: 'GLOBAL', n: '500 Robux', pid: 1219, tit: '500 Robux Global', lt: 5.85 },
+  { r: 'GLOBAL', n: '1000 Robux', pid: 1154, tit: '1000 Robux Global', lt: 10.85 },
+  { r: 'GLOBAL', n: '4500 Robux', pid: 109, tit: '4500 Robux Global', lt: 50.5 },
+  { r: 'US', n: '10 USD', pid: 80, tit: 'Roblox 10$ US', lt: 10.67 },
+  { r: 'US', n: '15 USD', pid: 1205, tit: 'Roblox $15 US', lt: 16.66 },
+  { r: 'US', n: '20 USD', pid: 1206, tit: 'Roblox $20 US', lt: 19.91 },
+  { r: 'US', n: '25 USD', pid: 81, tit: 'Roblox 25$ US', lt: 25.6 },
+  { r: 'US', n: '30 USD', pid: 1208, tit: 'Roblox $30 US', lt: 30 },
+  { r: 'US', n: '40 USD', pid: 1209, tit: 'Roblox $40 US', lt: 40 },
+  { r: 'SA', n: '20 SAR', pid: 185, tit: 'Roblox KSA 20 SAR', lt: 5.1 },
+  { r: 'SA', n: '50 SAR', pid: 187, tit: 'Roblox KSA 50 SAR', lt: 13.55 },
+  { r: 'SA', n: '100 SAR', pid: 189, tit: 'Roblox KSA 100 SAR', lt: 26.55 },
+  { r: 'SA', n: '200 SAR', pid: 191, tit: 'Roblox KSA 200 SAR', lt: 53.55 },
+  { r: 'SA', n: '500 SAR', pid: 195, tit: 'Roblox KSA 500 SAR', lt: 134.88 },
+  { r: 'AE', n: '30 USD', pid: 846, tit: '30 USD Roblox UAE', lt: 10 },
+  { r: 'AE', n: '40 USD', pid: 845, tit: '40 USD Roblox UAE', lt: 15 },
+  { r: 'AE', n: '50 USD', pid: 844, tit: '50 USD Roblox UAE', lt: 20 },
+  { r: 'AE', n: '150 AED', pid: 843, tit: '150 AED Roblox UAE', lt: 45 },
+  { r: 'AE', n: '200 AED', pid: 840, tit: '200 AED Roblox UAE', lt: 55.55 },
+].map((i) => ({ ...i, k: i.r + ':' + i.n }));
+const rbxNorm = (t) => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+let rbxTablaLista = false;
+async function rbxTabla(env) {
+  if (rbxTablaLista) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS rbx_ordenes (id TEXT PRIMARY KEY, correo TEXT, k TEXT, region TEXT, nombre TEXT, pid INTEGER, precio REAL, costo REAL, estado TEXT, g2_order_id INTEGER, poll_url TEXT, codigos TEXT, mensaje TEXT, idem TEXT, reemb INTEGER DEFAULT 0, creado INTEGER, actualizado INTEGER)').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS rbx_correo ON rbx_ordenes (correo)').run();
+  rbxTablaLista = true;
+}
+
+// Productos del proveedor (id -> título, costo, stock). stock 0 = agotado; -1 = ilimitado.
+let rbxCache = { t: 0, m: null };
+async function rbxProductos(env, fresco) {
+  if (!fresco && rbxCache.m && Date.now() - rbxCache.t < 60000) return rbxCache.m;
+  try {
+    const m = new Map(); let pagina = 1, total = 1;
+    while (pagina <= total && pagina <= 25) {
+      const r = await g2(env, '/v1/products?page=' + pagina + '&limit=100', { timeout: 9000 });
+      if (r.status !== 200) throw new Error('g2 ' + r.status);
+      const d = r.data || {};
+      for (const p of (Array.isArray(d.products) ? d.products : [])) m.set(Number(p.id), { title: String(p.title || ''), precio: Number(p.unit_price), stock: Number(p.stock) });
+      total = Number((d.pagination && d.pagination.total_pages) || 1) || 1; pagina++;
+    }
+    if (m.size) { rbxCache = { t: Date.now(), m }; return m; }
+  } catch (e) { /* se usa el último conocido */ }
+  return rbxCache.m;
+}
+function rbxItemInfo(item, prod) {
+  const pr = prod ? prod.get(item.pid) : null;
+  const tituloOk = !!pr && rbxNorm(pr.title) === rbxNorm(item.tit);
+  const sinStock = !!prod && (!pr || !tituloOk || pr.stock === 0);
+  return { pr, tituloOk, sinStock };
+}
+async function rbxVista(env, prod) {
+  const cfg = (await leerKv(env, 'rbx')) || {};
+  const ESTADOS = ['activo', 'agotado', 'proximamente'];
+  return RBX_REGIONES.map((R) => {
+    const rv = cfg.reg && cfg.reg[R.id] && ESTADOS.includes(cfg.reg[R.id].estado) ? cfg.reg[R.id].estado : R.estado;
+    const items = [];
+    for (const i of RBX_ITEMS.filter((x) => x.r === R.id)) {
+      const o = (cfg.pk && cfg.pk[i.k]) || {};
+      if (o.estado === 'oculto') continue;
+      const precio = Number(o.precio) > 0 ? Math.round(Number(o.precio) * 100) / 100 : i.lt;
+      const info = rbxItemInfo(i, prod);
+      items.push({ k: i.k, nombre: o.nombre ? String(o.nombre).slice(0, 40) : i.n, precio, estado: (o.estado === 'agotado' || info.sinStock) ? 'agotado' : 'activo', imagen: o.imagen ? String(o.imagen) : '' });
+    }
+    return { id: R.id, nombre: R.nombre, bandera: R.bandera, estado: rv, items };
+  });
+}
+function rbxPublica(o) {
+  let cod = []; try { cod = JSON.parse(o.codigos || '[]'); } catch (e) { cod = []; }
+  return { id: o.id, nombre: o.nombre, region: o.region, precio: o.precio, estado: o.estado, codigos: cod, mensaje: o.mensaje || '', creado: o.creado };
+}
+
+async function rbxDevolver(env, o) {
+  // una sola vez por orden; si falla la devolución se reintenta en el cron
+  const g = await env.DB.prepare("UPDATE rbx_ordenes SET reemb = 1, actualizado = ? WHERE id = ? AND reemb = 0").bind(Date.now(), o.id).run();
+  if (!g.meta || g.meta.changes !== 1) return false;
+  const correo = rl(o.correo), monto = Number(o.precio) || 0;
+  const ok = await editarKv(env, 'usuarios', (lista) => {
+    if (!Array.isArray(lista)) return null;
+    const u = lista.find((x) => rl(x.correo) === correo);
+    if (!u) return null;
+    const antes = u.balanceUSDT === undefined ? (u.balance || 0) : u.balanceUSDT;
+    u.balanceUSDT = parseFloat((antes + monto).toFixed(2)); u.balance = u.balanceUSDT;
+    return lista;
+  });
+  if (!ok) { await env.DB.prepare('UPDATE rbx_ordenes SET reemb = 0 WHERE id = ?').bind(o.id).run(); return false; }
+  try { await marcarCambio(env); } catch (e) {}
+  return true;
+}
+async function rbxFallar(env, o, mensaje) {
+  await env.DB.prepare("UPDATE rbx_ordenes SET estado = 'fallida', mensaje = ?, actualizado = ? WHERE id = ? AND estado IN ('creando','enviada')").bind(String(mensaje || '').slice(0, 200), Date.now(), o.id).run();
+  await rbxDevolver(env, o);
+}
+function rbxCodigos(d) {
+  const it = d && Array.isArray(d.delivery_items) ? d.delivery_items.map((x) => String(x == null ? '' : x).trim()).filter(Boolean) : [];
+  return it.slice(0, 20);
+}
+// Envía la compra al proveedor (con la misma llave de idempotencia, nunca cobra dos veces)
+async function rbxEnviar(env, o) {
+  let r;
+  try {
+    r = await g2(env, '/v1/products/' + o.pid + '/purchase', { method: 'POST', headers: { 'X-Idempotency-Key': o.idem }, body: { quantity: 1 }, timeout: 25000 });
+  } catch (e) { return 'incierta'; }
+  const d = r.data || {};
+  if ((r.status === 200 || r.status === 202) && d.success !== false) {
+    const cods = rbxCodigos(d);
+    if (String(d.status).toUpperCase() === 'COMPLETED' && cods.length) {
+      await env.DB.prepare("UPDATE rbx_ordenes SET estado = 'completada', codigos = ?, g2_order_id = ?, actualizado = ? WHERE id = ? AND estado IN ('creando','enviada')").bind(JSON.stringify(cods), Number(d.order_id) || null, Date.now(), o.id).run();
+      return 'completada';
+    }
+    await env.DB.prepare("UPDATE rbx_ordenes SET estado = 'enviada', g2_order_id = ?, poll_url = ?, actualizado = ? WHERE id = ? AND estado = 'creando'").bind(Number(d.order_id) || null, d.poll_url ? String(d.poll_url).slice(0, 300) : null, Date.now(), o.id).run();
+    return 'enviada';
+  }
+  if (r.status === 0 || r.status === 429 || r.status >= 500) return 'incierta';
+  await rbxFallar(env, o, 'No se pudo completar la compra. Se te devolvió el ORO LT.');
+  try { console.log('rbx fallo', o.id, r.status, r.texto); } catch (e) {}
+  return 'fallida';
+}
+async function rbxSeguir(env, o) {
+  if (!o.g2_order_id && !o.poll_url) return;
+  let ruta = '/v1/orders/' + o.g2_order_id + '/delivery';
+  if (o.poll_url) { const p = String(o.poll_url).replace(G2_BASE, ''); if (p.startsWith('/')) ruta = p; }
+  let r;
+  try { r = await g2(env, ruta, { timeout: 7000 }); } catch (e) { return; }
+  const d = r.data || {};
+  if (r.status === 200) {
+    const cods = rbxCodigos(d);
+    if (cods.length) { await env.DB.prepare("UPDATE rbx_ordenes SET estado = 'completada', codigos = ?, actualizado = ? WHERE id = ? AND estado = 'enviada'").bind(JSON.stringify(cods), Date.now(), o.id).run(); return; }
+    if (d.refunded === true || String(d.status).toUpperCase() === 'FAILED') await rbxFallar(env, o, 'El proveedor no pudo entregar el código. Se te devolvió el ORO LT.');
+  } else if (r.status === 410) {
+    await rbxFallar(env, o, 'El proveedor no pudo entregar el código. Se te devolvió el ORO LT.');
+  }
+}
+async function rbxCron(env) {
+  await rbxTabla(env);
+  const ahora = Date.now();
+  const creando = await env.DB.prepare("SELECT * FROM rbx_ordenes WHERE estado = 'creando' AND creado < ? LIMIT 10").bind(ahora - 45000).all();
+  for (const o of (creando.results || [])) {
+    if (ahora - o.creado > 25 * 60 * 1000) await rbxFallar(env, o, 'No se pudo completar la compra. Se te devolvió el ORO LT.');
+    else await rbxEnviar(env, o);
+  }
+  const env_ = await env.DB.prepare("SELECT * FROM rbx_ordenes WHERE estado = 'enviada' LIMIT 15").all();
+  for (const o of (env_.results || [])) await rbxSeguir(env, o);
+  const sinDev = await env.DB.prepare("SELECT * FROM rbx_ordenes WHERE estado = 'fallida' AND reemb = 0 LIMIT 10").all();
+  for (const o of (sinDev.results || [])) await rbxDevolver(env, o);
+}
+
+// ---------- Free Fire INDONESIA (catálogo propio; precios en ORO LT editables desde el panel CEO) ----------
+const FFID_ITEMS = [
+  { id: 201, n: 140, p: 1.52 }, { id: 202, n: 355, p: 3.1 }, { id: 203, n: 720, p: 6.5 }, { id: 204, n: 1450, p: 11.5 },
+  { id: 205, n: 2180, p: 16.7 }, { id: 206, n: 7290, p: 55.2 }, { id: 207, n: 36500, p: 270 },
+];
+function ffidPkgs(doc, saldoRate) {
+  const P = (doc && doc.p) || {}, E = (doc && doc.e) || {}, IM = (doc && doc.i) || {};
+  return FFID_ITEMS.map((it) => {
+    const precio = Number(P[it.id]) > 0 ? Number(P[it.id]) : it.p;
+    const est = E[it.id] === 'oculto' ? 'oculto' : E[it.id] === 'agotado' ? 'agotado' : 'activo';
+    return { id: it.id, nombre: it.n + ' Diamantes', diamantesNum: it.n, precioUsdt: r2(precio), precioSaldo: saldoRate ? Math.round(precio * saldoRate) : Math.round(precio * 325), textoDetalle: String(it.n), unidad: 'Diamantes', imagen: IM[it.id] ? String(IM[it.id]) : '', region: 'ID', extra: false, agotado: est === 'agotado', estado: est };
+  });
+}
+async function ffidCodigo(env) {
+  const forzado = env.G2_CODE_FFID;
+  if (forzado) return String(forzado).split(',')[0].trim();
+  await g2Candidatos(env, 'freefire'); // asegura la lista de juegos en caché
+  const j = g2CacheJuegos.lista.find((x) => PATRON_JUEGO.freefire.test((x.name || '') + ' ' + (x.code || '')) && /indonesia|(^|[\s_\-(])id($|[\s_\-)])/i.test((x.name || '') + ' ' + (x.code || '')));
+  return j ? j.code : null;
+}
+async function rutaFfid(req, env, url) {
+  const ruta = url.pathname;
+  const doc = (await leerKv(env, 'ffid')) || {};
+  const lt = await preciosLT(env);
+  if (ruta === '/api/ffid/catalogo' && req.method === 'GET') {
+    return json({ items: ffidPkgs(doc, lt.saldo).filter((x) => x.estado !== 'oculto') });
+  }
+  if (ruta === '/api/ffid/diag' && req.method === 'GET') {
+    await g2Candidatos(env, 'freefire');
+    const juegos = g2CacheJuegos.lista.filter((x) => PATRON_JUEGO.freefire.test((x.name || '') + ' ' + (x.code || ''))).map((x) => ({ code: x.code, name: x.name }));
+    const code = await ffidCodigo(env);
+    let cat = null; if (code) { try { cat = (await g2Catalogo(env, code, true)).map((c) => ({ name: c.name, costo: c.amount })); } catch (e) { cat = 'error'; } }
+    return json({ juegos_free_fire: juegos, codigo_indonesia: code, catalogo: cat });
+  }
+  if (ruta !== '/api/ffid/admin' || req.method !== 'POST') return json({ mensaje: 'No encontrado' }, 404);
+  if (!(await tokenAdminValido(req, env)) && !esAdmin(req, env)) return json({ mensaje: 'No autorizado' }, 401);
+  let c; try { c = await req.json(); } catch (e) { return json({ mensaje: 'JSON no válido' }, 400); }
+  const accion = String(c.accion || '');
+  let cat = null, code = null;
+  try { code = await ffidCodigo(env); if (code) cat = await g2Catalogo(env, code, false); } catch (e) { cat = null; }
+  const costoDe = (pk) => { const e = cat ? emparejar(env, 'freefire', pk, cat) : null; return e ? e.amount : null; };
+  if (accion === 'ver') {
+    return json({ codigo: code, sinProveedor: !cat, items: ffidPkgs(doc, lt.saldo).map((x) => Object.assign({}, x, { costo: costoDe(x) })) });
+  }
+  if (accion === 'item') {
+    const it = FFID_ITEMS.find((x) => String(x.id) === String(c.id));
+    if (!it) return json({ mensaje: 'Paquete no existe' }, 400);
+    const pk = ffidPkgs(doc, lt.saldo).find((x) => x.id === it.id);
+    if (c.precio !== undefined && c.precio !== null && c.precio !== '') {
+      const v = Number(c.precio);
+      if (!(v > 0) || v > 100000) return json({ mensaje: 'Precio no válido' }, 400);
+      const costo = costoDe(pk);
+      if (costo != null && v < costo) return json({ mensaje: 'Ese precio (' + v + ') es menor al costo del proveedor (' + costo + ')' }, 400);
+    }
+    if (c.estado !== undefined && !['activo', 'agotado', 'oculto'].includes(String(c.estado))) return json({ mensaje: 'Estado no válido' }, 400);
+    const img = c.imagen === undefined ? null : String(c.imagen || '');
+    if (img !== null && img !== '' && (!/^(https?:\/\/|data:image\/)/i.test(img) || img.length > 400000)) return json({ mensaje: 'Imagen no válida' }, 400);
+    await editarKv(env, 'ffid', (d) => {
+      d = d && typeof d === 'object' ? d : {}; d.p = d.p || {}; d.e = d.e || {}; d.i = d.i || {};
+      if (img !== null) { if (img) d.i[it.id] = img; else delete d.i[it.id]; }
+      if (c.precio !== undefined && c.precio !== null && c.precio !== '') d.p[it.id] = r2(Number(c.precio));
+      if (c.estado !== undefined) { if (c.estado === 'activo') delete d.e[it.id]; else d.e[it.id] = c.estado; }
+      return d;
+    });
+    try { await marcarCambio(env); } catch (e) { /* sin sync */ }
+    return json({ ok: true, mensaje: 'Guardado' });
+  }
+  return json({ mensaje: 'Acción no válida' }, 400);
+}
+
+async function rutaRbx(req, env, url) {
+  const ruta = url.pathname;
+  await rbxTabla(env);
+  if (ruta === '/api/rbx/catalogo' && req.method === 'GET') {
+    const prod = await rbxProductos(env, false);
+    return json({ regiones: await rbxVista(env, prod) });
+  }
+  let c; try { c = await req.json(); } catch (e) { return json({ mensaje: 'JSON no válido' }, 400); }
+
+  if (ruta === '/api/rbx/comprar') {
+    const cl = await chatAuth(env, c, false);
+    if (!cl) return json({ mensaje: 'Sesión no válida' }, 401);
+    const g = await gateDatos(env);
+    if (g.mant && g.mant.on && cl.correo !== adminCorreo(env)) return json({ mensaje: 'La tienda está en mantenimiento' }, 503);
+    if (g.c.includes(cl.correo) || g.u.includes(rl(cl.nombre))) return json({ mensaje: 'Cuenta bloqueada' }, 403);
+    const item = RBX_ITEMS.find((i) => i.k === String(c.k || ''));
+    if (!item) return json({ mensaje: 'Paquete no válido' }, 400);
+
+    // doble toque: si ya hay una compra igual de este usuario en los últimos 10 s, se devuelve esa
+    const dup = await env.DB.prepare("SELECT * FROM rbx_ordenes WHERE correo = ? AND k = ? AND creado > ? AND estado != 'fallida' ORDER BY creado DESC LIMIT 1").bind(cl.correo, item.k, Date.now() - 10000).first();
+    if (dup) return json({ ok: true, orden: rbxPublica(dup) });
+
+    const prod = await rbxProductos(env, true);
+    if (!prod) return json({ mensaje: 'No se pudo consultar el stock. Intenta de nuevo en unos segundos.' }, 503);
+    const regs = await rbxVista(env, prod);
+    const R = regs.find((x) => x.id === item.r), it = R && R.items.find((x) => x.k === item.k);
+    if (!R || R.estado === 'proximamente') return json({ mensaje: 'Esta región llega pronto' }, 409);
+    if (R.estado === 'agotado' || !it || it.estado === 'agotado') return json({ mensaje: 'Agotado por ahora' }, 409);
+    const info = rbxItemInfo(item, prod);
+    const precio = it.precio, costo = info.pr ? info.pr.precio : NaN;
+    if (!(costo > 0) || !(precio >= costo)) return json({ mensaje: 'No disponible por ahora' }, 409);
+
+    const id = 'RB-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+    const idem = crypto.randomUUID();
+    let sinSaldo = false;
+    const ok = await editarKv(env, 'usuarios', (lista) => {
+      sinSaldo = false;
+      if (!Array.isArray(lista)) return null;
+      const u = lista.find((x) => rl(x.correo) === cl.correo);
+      if (!u) return null;
+      const antes = u.balanceUSDT === undefined ? (u.balance || 0) : u.balanceUSDT;
+      if (antes + 1e-9 < precio) { sinSaldo = true; return null; }
+      u.balanceUSDT = parseFloat((antes - precio).toFixed(2)); u.balance = u.balanceUSDT;
+      return lista;
+    });
+    if (!ok) return json({ mensaje: sinSaldo ? 'No tienes suficiente ORO LT' : 'No se pudo procesar. Intenta de nuevo.' }, sinSaldo ? 402 : 500);
+    const ahora = Date.now();
+    await env.DB.prepare("INSERT INTO rbx_ordenes (id, correo, k, region, nombre, pid, precio, costo, estado, idem, reemb, creado, actualizado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'creando', ?, 0, ?, ?)")
+      .bind(id, cl.correo, item.k, item.r, R.nombre + ' · ' + it.nombre, item.pid, precio, costo, idem, ahora, ahora).run();
+    try { await marcarCambio(env); } catch (e) {}
+    let o = await env.DB.prepare('SELECT * FROM rbx_ordenes WHERE id = ?').bind(id).first();
+    let res = await rbxEnviar(env, o);
+    if (res === 'incierta') res = await rbxEnviar(env, o); // un reintento inmediato con la misma llave
+    o = await env.DB.prepare('SELECT * FROM rbx_ordenes WHERE id = ?').bind(id).first();
+    if (o.estado === 'fallida') return json({ ok: false, mensaje: o.mensaje || 'No se pudo completar la compra. Se te devolvió el ORO LT.', orden: rbxPublica(o) });
+    return json({ ok: true, orden: rbxPublica(o) });
+  }
+
+  if (ruta === '/api/rbx/mis') {
+    const cl = await chatAuth(env, c, false);
+    if (!cl) return json({ mensaje: 'Sesión no válida' }, 401);
+    const pend = await env.DB.prepare("SELECT * FROM rbx_ordenes WHERE correo = ? AND estado = 'enviada' LIMIT 3").bind(cl.correo).all();
+    for (const o of (pend.results || [])) await rbxSeguir(env, o);
+    const f = await env.DB.prepare('SELECT * FROM rbx_ordenes WHERE correo = ? ORDER BY creado DESC LIMIT 30').bind(cl.correo).all();
+    return json({ ordenes: (f.results || []).map(rbxPublica) });
+  }
+
+  if (ruta === '/api/rbx/admin') {
+    if (!(await tokenAdminValido(req, env)) && !esAdmin(req, env)) return json({ mensaje: 'No autorizado' }, 401);
+    const accion = String(c.accion || '');
+    if (accion === 'ver') {
+      const prod = await rbxProductos(env, true);
+      const cfg = (await leerKv(env, 'rbx')) || {};
+      return json({
+        sinProveedor: !prod,
+        regiones: RBX_REGIONES.map((R) => ({
+          id: R.id, nombre: R.nombre, bandera: R.bandera,
+          estado: cfg.reg && cfg.reg[R.id] && cfg.reg[R.id].estado ? cfg.reg[R.id].estado : R.estado,
+          items: RBX_ITEMS.filter((x) => x.r === R.id).map((i) => {
+            const o = (cfg.pk && cfg.pk[i.k]) || {}, info = rbxItemInfo(i, prod);
+            return { k: i.k, nombre: o.nombre || i.n, precio: Number(o.precio) > 0 ? Number(o.precio) : i.lt, estado: o.estado || 'activo', imagen: o.imagen || '', costo: info.pr ? info.pr.precio : null, stock: info.pr ? info.pr.stock : null, tituloOk: info.tituloOk };
+          }),
+        })),
+      });
+    }
+    if (accion === 'region') {
+      const id = String(c.id || ''), est = String(c.estado || '');
+      if (!RBX_REGIONES.some((x) => x.id === id) || !['activo', 'agotado', 'proximamente'].includes(est)) return json({ mensaje: 'Datos no válidos' }, 400);
+      const ok = await editarKv(env, 'rbx', (d) => { const dd = d && typeof d === 'object' ? d : {}; dd.reg = dd.reg || {}; dd.reg[id] = { estado: est }; return dd; });
+      return json({ ok, mensaje: ok ? 'Guardado' : 'No se pudo guardar' });
+    }
+    if (accion === 'item') {
+      const k = String(c.k || '');
+      if (!RBX_ITEMS.some((x) => x.k === k)) return json({ mensaje: 'Paquete no válido' }, 400);
+      const precio = c.precio === undefined || c.precio === null || c.precio === '' ? null : r2(c.precio);
+      if (precio !== null && (!(precio > 0) || precio > 100000)) return json({ mensaje: 'Precio no válido' }, 400);
+      const est = c.estado === undefined ? null : String(c.estado);
+      if (est !== null && !['activo', 'agotado', 'oculto'].includes(est)) return json({ mensaje: 'Estado no válido' }, 400);
+      const nombre = c.nombre === undefined ? null : String(c.nombre).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40);
+      const img = c.imagen === undefined ? null : String(c.imagen || '');
+      if (img !== null && img !== '' && (!/^(https?:\/\/|data:image\/)/i.test(img) || img.length > 400000)) return json({ mensaje: 'Imagen no válida' }, 400);
+      const ok = await editarKv(env, 'rbx', (d) => {
+        const dd = d && typeof d === 'object' ? d : {}; dd.pk = dd.pk || {}; const o = dd.pk[k] || {};
+        if (precio !== null) o.precio = precio;
+        if (est !== null) o.estado = est;
+        if (nombre !== null) { if (nombre) o.nombre = nombre; else delete o.nombre; }
+        if (img !== null) { if (img) o.imagen = img; else delete o.imagen; }
+        dd.pk[k] = o; return dd;
+      });
+      return json({ ok, mensaje: ok ? 'Guardado' : 'No se pudo guardar' });
+    }
+    if (accion === 'ordenes') {
+      const f = await env.DB.prepare('SELECT id, correo, nombre, precio, costo, estado, mensaje, creado FROM rbx_ordenes ORDER BY creado DESC LIMIT 60').all();
+      return json({ ordenes: f.results || [] });
+    }
+    return json({ mensaje: 'Acción no válida' }, 400);
+  }
+  return json({ mensaje: 'No encontrado' }, 404);
+}
+
 async function rutaRev(req, env, url) {
   const ruta = url.pathname;
   if (ruta === '/api/rev/info' && req.method === 'GET') {
@@ -2443,6 +2825,12 @@ export default {
         }
       } catch (e) { /* si falla la comprobación, no se corta a nadie */ }
     }
+    if (ruta.startsWith('/api/ffid/')) {
+      try { return await rutaFfid(req, env, url); } catch (e) { return json({ mensaje: 'Error del servidor' }, 500); }
+    }
+    if (ruta.startsWith('/api/rbx/')) {
+      try { return await rutaRbx(req, env, url); } catch (e) { return json({ mensaje: 'Error del servidor' }, 500); }
+    }
     if (ruta.startsWith('/api/rev/')) {
       try { return await rutaRev(req, env, url); } catch (e) { return json({ mensaje: 'Error del servidor' }, 500); }
     }
@@ -2549,6 +2937,7 @@ export default {
       try { await escanear(env, true); } catch (e) { /* se reintenta al minuto siguiente */ }
       try { await limpiar(env); } catch (e) {}
       try { await revProcesar(env); } catch (e) {}
+      try { await rbxCron(env); } catch (e) {}
       try { await g2RevisarSaldo(env); } catch (e) {}
       try { await g2Cola(env); } catch (e) {}
       try { await g2Respaldo(env); } catch (e) {}
