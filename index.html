@@ -2536,7 +2536,7 @@ function tarjeta(o){var s=estTxt(o.estado),h='<div class="sub-card"><div class="
 function itemSel(){var it=null,R=null;if(!ST.sel||!ST.cat)return null;ST.cat.forEach(function(r){r.items.forEach(function(i){if(i.k===ST.sel){it=i;R=r}})});return it?{it:it,R:R}:null}
 function pinta(err){if(!box)return;var h='';
  if(err)h+='<div class="rb-msg">'+E(err)+'</div>';
- h+='<div class="pd-chips"><div class="pd-chip'+(ST.tab==='c'?' activo':'')+'" data-t="c">Comprar</div><div class="pd-chip'+(ST.tab==='m'?' activo':'')+'" data-t="m">Mis tarjetas</div></div>';
+ h+='<div class="seg2" data-pos="'+(ST.tab==='m'?'1':'0')+'"><button type="button" class="itab'+(ST.tab==='c'?' sel':'')+'" data-t="c"><span class="itab-t"><b>Comprar</b></span></button><button type="button" class="itab'+(ST.tab==='m'?' sel':'')+'" data-t="m"><span class="itab-t"><b>Mis tarjetas</b></span></button></div>';
  if(ST.orden&&ST.tab==='c'){h+=tarjeta(ST.orden)+'<button class="btn-main" id="rb-otra">COMPRAR OTRA TARJETA</button>'}
  else if(ST.tab==='m'){if(!ST.mis)h+='<div class="rb-msg">Cargando…</div>';else if(!ST.mis.length)h+='<div class="rb-msg">Aún no has comprado tarjetas.</div>';else ST.mis.forEach(function(o){h+=tarjeta(o)})}
  else if(!ST.cat)h+='<div class="rb-msg">Cargando…</div>';
@@ -2656,16 +2656,16 @@ function itemsID(){return FF.id.filter(function(x){return x.estado!=='oculto'}).
 var oLP=window.listaPaquetes;
 if(typeof oLP==='function')window.listaPaquetes=function(e){if(e==='freefire'&&FF.r==='I')return itemsID();return oLP.apply(this,arguments)};
 function cargaID(cb){fetch(W+'/api/ffid/catalogo',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){FF.id=(j&&j.items)||[];FF.ok=true;if(cb)cb()}).catch(function(){if(cb)cb()})}
-function pintaReg(){var h=$('ff-regiones');if(!h)return;h.querySelectorAll('button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-r')===FF.r)});
+function pintaReg(){var h=$('ff-regiones');if(!h)return;h.setAttribute('data-pos',FF.r==='I'?'1':'0');h.querySelectorAll('[data-r]').forEach(function(b){b.classList.toggle('sel',b.getAttribute('data-r')===FF.r)});
  var tabs=$('ff-tabs');if(tabs)tabs.style.display=FF.r==='I'?'none':''}
 function cambiaReg(r){if(FF.r===r)return;FF.r=r;try{ofertaSeleccionada=null}catch(e){}
  if(r==='I'){try{ltFFTab('d')}catch(e){}}
  pintaReg();var go=function(){try{renderizarPaquetesTienda()}catch(e){}};go();if(r==='I'&&!FF.ok)cargaID(go);else if(r==='I')cargaID(go)}
 function montaFF(){var s=$('seccion-ffreg-done');var sec=$('seccion-freefire');if(!sec||$('ff-regiones'))return;
  var t=sec.querySelector('.section-title');if(!t)return;
- var w=document.createElement('div');w.innerHTML='<div class="section-title">SELECCIONA LA REGIÓN</div><div class="ff-reg" id="ff-regiones"><button type="button" class="on" data-r="L"><b>🌎</b>LATAM / USA<small>Recarga por ID</small></button><button type="button" data-r="I"><b>🇮🇩</b>INDONESIA<small>Recarga por ID</small></button></div>';
+ var w=document.createElement('div');w.innerHTML='<div class="section-title">SELECCIONA LA REGIÓN</div><div class="seg2" id="ff-regiones" data-pos="0"><button type="button" class="itab sel" data-r="L"><span class="itab-t"><b>🌎 LATAM / USA</b></span></button><button type="button" class="itab" data-r="I"><span class="itab-t"><b>🇮🇩 INDONESIA</b></span></button></div>';
  while(w.firstChild)t.parentNode.insertBefore(w.firstChild,t);
- $('ff-regiones').querySelectorAll('button').forEach(function(b){b.onclick=function(){cambiaReg(b.getAttribute('data-r'))}});
+ $('ff-regiones').querySelectorAll('[data-r]').forEach(function(b){b.onclick=function(){cambiaReg(b.getAttribute('data-r'))}});
  cargaID();}
 montaFF();setTimeout(montaFF,800);setTimeout(montaFF,2500);
 
