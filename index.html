@@ -2672,7 +2672,7 @@ function montaFF(){var s=$('seccion-ffreg-done');var sec=$('seccion-freefire');i
  var w=document.createElement('div');w.innerHTML='<div class="section-title">SELECCIONA LA REGIÓN</div><div class="seg2" id="ff-regiones" data-pos="0"><button type="button" class="itab sel" data-r="L"><span class="itab-t"><b>🌎 LATAM / USA</b></span></button><button type="button" class="itab" data-r="I"><span class="itab-t"><b>🇮🇩 INDONESIA</b></span></button></div>';
  while(w.firstChild)t.parentNode.insertBefore(w.firstChild,t);
  $('ff-regiones').querySelectorAll('[data-r]').forEach(function(b){b.onclick=function(){cambiaReg(b.getAttribute('data-r'))}});
- cargaID();}
+}
 montaFF();setTimeout(montaFF,800);setTimeout(montaFF,2500);
 
 /* ===== CEO: Free Fire Indonesia (precios +/-) ===== */
