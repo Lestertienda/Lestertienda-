@@ -2499,8 +2499,6 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden){car
 #rb-regov .rb-rad{width:22px;height:22px;border-radius:50%;border:2px solid var(--text-muted);box-sizing:border-box;flex:0 0 auto;position:relative}
 #rb-regov .rb-rad.on{border-color:var(--accent-glow)}
 #rb-regov .rb-rad.on::after{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--accent-glow)}
-#lt-rbx-box select.rb-select{width:100%;appearance:auto;-webkit-appearance:menulist;font-weight:800;font-size:.95rem;color:var(--text-main);background-color:var(--bg-card)}
-#lt-rbx-box select.rb-select option{background:#2a2a2a;color:#fff}
 #lt-rbx-box .btn-main{margin-top:10px}
 #lt-rbx-box .btn-main[disabled]{opacity:.5}
 </style>
@@ -2514,9 +2512,6 @@ function post(p,b,h){return fetch(W+p,{method:'POST',headers:Object.assign({'Con
 function adm(){try{return cabecerasApi()}catch(e){return {}}}
 function fmt(n){return String(Math.round(Number(n)*100)/100)}
 function saldo(){var u=me();return u?Number(u.balanceUSDT!==undefined?u.balanceUSDT:u.balance)||0:0}
-
-function subeImg(cb){var f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=function(){var a=f.files&&f.files[0];if(!a)return;try{mostrarCarga('Optimizando imagen...')}catch(e){}comprimirImagen(a,640,1e5).then(function(u){try{ocultarCarga()}catch(e){}cb(u)}).catch(function(){try{ocultarCarga()}catch(e){}aviso('No se pudo procesar la imagen','warn')})};f.click()}
-function thumb(u,attr){return '<button type="button" '+attr+' style="width:38px;height:38px;border-radius:10px;border:1px dashed var(--border-color);background:var(--bg-main);color:var(--text-muted);font-weight:900;padding:0;overflow:hidden;cursor:pointer;flex:0 0 auto">'+(u?'<img src="'+E(u)+'" style="width:100%;height:100%;object-fit:contain">':'+')+'</button>'}
 function copia(t){try{copiar(t,'Código copiado');return}catch(e){}try{navigator.clipboard.writeText(t);aviso('Código copiado')}catch(x){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');aviso('Código copiado')}catch(y){}a.remove()}}
 var ST={cat:null,reg:null,tab:'c',mis:null,orden:null,sel:null,timer:null,busy:false,img:''};
 var box=null;
@@ -2539,19 +2534,19 @@ function tarjeta(o){var s=estTxt(o.estado),h='<div class="sub-card"><div class="
 function itemSel(){var it=null,R=null;if(!ST.sel||!ST.cat)return null;ST.cat.forEach(function(r){r.items.forEach(function(i){if(i.k===ST.sel){it=i;R=r}})});return it?{it:it,R:R}:null}
 function pinta(err){if(!box)return;var h='';
  if(err)h+='<div class="rb-msg">'+E(err)+'</div>';
- h+='<div class="seg2" data-pos="'+(ST.tab==='m'?'1':'0')+'"><button type="button" class="itab'+(ST.tab==='c'?' sel':'')+'" data-t="c"><span class="itab-t"><b>Comprar</b></span></button><button type="button" class="itab'+(ST.tab==='m'?' sel':'')+'" data-t="m"><span class="itab-t"><b>Mis tarjetas</b></span></button></div>';
+ h+='<div class="pd-chips"><div class="pd-chip'+(ST.tab==='c'?' activo':'')+'" data-t="c">Comprar</div><div class="pd-chip'+(ST.tab==='m'?' activo':'')+'" data-t="m">Mis tarjetas</div></div>';
  if(ST.orden&&ST.tab==='c'){h+=tarjeta(ST.orden)+'<button class="btn-main" id="rb-otra">COMPRAR OTRA TARJETA</button>'}
  else if(ST.tab==='m'){if(!ST.mis)h+='<div class="rb-msg">Cargando…</div>';else if(!ST.mis.length)h+='<div class="rb-msg">Aún no has comprado tarjetas.</div>';else ST.mis.forEach(function(o){h+=tarjeta(o)})}
  else if(!ST.cat)h+='<div class="rb-msg">Cargando…</div>';
  else{var RS=ST.cat.find(function(x){return x.id===ST.reg})||{nombre:'Selecciona',bandera:''};
-  h+='<div class="section-title">REGIÓN DE LA TARJETA</div><div class="form-group" style="margin-bottom:14px"><select id="rb-sel" class="form-control no-left-icon rb-select">'+ST.cat.map(function(r){var off=r.estado!=='activo';return '<option value="'+E(r.id)+'"'+(ST.reg===r.id?' selected':'')+(off?' disabled':'')+'>'+E(r.nombre)+(off?(r.estado==='proximamente'?' (Próximamente)':' (Agotado)'):'')+'</option>'}).join('')+'</select></div>';
+  h+='<div class="section-title">REGIÓN DE LA TARJETA</div><div class="rb-sel" id="rb-sel"><span>'+E(RS.bandera||'')+' '+E(RS.nombre)+'</span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></div>';
   var R=ST.cat.find(function(x){return x.id===ST.reg});
   if(R){if(R.estado==='proximamente')h+='<div class="rb-msg">'+E(R.nombre)+' estará disponible muy pronto.</div>';
    else if(R.estado==='agotado')h+='<div class="rb-msg">'+E(R.nombre)+' está agotado por ahora.</div>';
    else if(!R.items.length)h+='<div class="rb-msg">Sin paquetes disponibles.</div>';
    else{h+='<div class="section-title">SELECCIONA LA TARJETA</div><div class="rb-sub">Recibes un código para canjear en roblox.com/redeem</div><div class="diamonds-grid">';
     R.items.forEach(function(i){var ag=i.estado!=='activo';var m=String(i.nombre).match(/^(\S+)\s*(.*)$/)||[0,i.nombre,''];
-     h+='<div class="diamond-card'+(ag?' ag':'')+(ST.sel===i.k?' selected':'')+'" data-k="'+E(i.k)+'"><i class="dc-shine"></i><div class="diamond-img-render">'+((i.imagen||ST.img)?'<img src="'+E(i.imagen||ST.img)+'" alt="">':'')+'</div><div class="dc-info"><span class="dc-qty">'+E(m[1])+'</span><span class="dc-unit">'+E(m[2]||'Tarjeta')+'</span>'+(ag?'<span class="diamond-price">Agotado</span>':'<span class="diamond-price"><i class="lt-coin"></i>'+fmt(i.precio)+' ORO LT</span>')+'</div></div>'});
+     h+='<div class="diamond-card'+(ag?' ag':'')+(ST.sel===i.k?' selected':'')+'" data-k="'+E(i.k)+'"><i class="dc-shine"></i><div class="diamond-img-render">'+(ST.img?'<img src="'+E(ST.img)+'" alt="">':'')+'</div><div class="dc-info"><span class="dc-qty">'+E(m[1])+'</span><span class="dc-unit">'+E(m[2]||'Tarjeta')+'</span>'+(ag?'<span class="diamond-price">Agotado</span>':'<span class="diamond-price"><i class="lt-coin"></i>'+fmt(i.precio)+' ORO LT</span>')+'</div></div>'});
     h+='</div>';var S=itemSel();
     if(S&&S.R.id===ST.reg){var falta=saldo()<S.it.precio;h+='<div class="sub-card"><div class="rb-resumen"><div><b>'+E(S.it.nombre)+'</b><br><span>'+E(S.R.nombre)+' · Tu saldo: '+fmt(saldo())+' ORO LT</span></div><b>'+fmt(S.it.precio)+' ORO LT</b></div>'+(falta?'<p class="rb-steps" style="color:#ff453a;font-weight:800">Saldo insuficiente. Recarga ORO LT para continuar.</p>':'')+'<button class="btn-main" id="rb-ok"'+(falta?' disabled':'')+'>COMPRAR TARJETA</button></div>'}}}}
  box.innerHTML=h;
@@ -2561,7 +2556,7 @@ function pinta(err){if(!box)return;var h='';
  box.querySelectorAll('[data-cp]').forEach(function(b){b.onclick=function(){copia(b.getAttribute('data-cp'))}});
  box.querySelectorAll('[data-k]').forEach(function(b){b.onclick=function(){ST.sel=b.getAttribute('data-k');pinta();var x=$('rb-ok');if(x)try{x.scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}}});
  var ok=$('rb-ok');if(ok)ok.onclick=function(){compra(ok)};
- var sl=$('rb-sel');if(sl)sl.onchange=function(){ST.reg=sl.value;ST.sel=null;pinta()};
+ var sl=$('rb-sel');if(sl)sl.onclick=abreReg;
  clearInterval(ST.timer);ST.timer=null;
  var pend=(ST.orden&&ST.orden.estado!=='completada'&&ST.orden.estado!=='fallida')||(ST.tab==='m'&&ST.mis&&ST.mis.some(function(x){return x.estado!=='completada'&&x.estado!=='fallida'}));
  if(pend)ST.timer=setInterval(cargaMis,5000)}
@@ -2586,10 +2581,9 @@ function pintaCEO(a){a.innerHTML='<div class="ceo-action-form"><h4>Roblox tarjet
   var h=j.sinProveedor?'<div style="color:#ffb020;font-size:.75rem;margin-bottom:8px">No se pudo leer el proveedor ahora.</div>':'';
   (j.regiones||[]).forEach(function(r){h+='<div style="border:1px solid var(--border-color);border-radius:14px;padding:10px;margin-bottom:10px"><div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><b style="flex:1;font-size:.85rem">'+E(r.bandera||'')+' '+E(r.nombre)+'</b><select data-reg="'+E(r.id)+'"><option value="activo"'+(r.estado==='activo'?' selected':'')+'>Activo</option><option value="agotado"'+(r.estado==='agotado'?' selected':'')+'>Agotado</option><option value="proximamente"'+(r.estado==='proximamente'?' selected':'')+'>Próximamente</option></select></div>';
    r.items.forEach(function(i){var aviso2=i.costo==null?'sin datos del proveedor':(i.tituloOk===false?'título cambió: auto-agotado':'costo '+fmt(i.costo)+' · stock '+(i.stock<0?'∞':i.stock));
-    h+='<div style="display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--border-color);font-size:.78rem">'+thumb(i.imagen,'data-i="'+E(i.k)+'"')+'<div style="flex:1 1 0;min-width:0;font-weight:800">'+E(i.nombre)+'<br><small style="color:var(--text-muted);font-weight:700">'+E(aviso2)+'</small></div><div style="display:flex;gap:6px;align-items:center;width:100%"><input data-p="'+E(i.k)+'" type="number" step="0.01" value="'+E(i.precio)+'" style="width:90px;text-align:center"><select data-e="'+E(i.k)+'" style="flex:1;min-width:0"><option value="activo"'+(i.estado==='activo'?' selected':'')+'>Activo</option><option value="agotado"'+(i.estado==='agotado'?' selected':'')+'>Agotado</option><option value="oculto"'+(i.estado==='oculto'?' selected':'')+'>Oculto</option></select></div></div>'});
+    h+='<div style="display:flex;gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--border-color);font-size:.76rem"><div style="flex:1;min-width:0">'+E(i.nombre)+'<br><small style="color:var(--text-muted)">'+E(aviso2)+'</small></div><input data-p="'+E(i.k)+'" type="number" step="0.01" value="'+E(i.precio)+'" style="width:74px;text-align:right"><select data-e="'+E(i.k)+'"><option value="activo"'+(i.estado==='activo'?' selected':'')+'>Activo</option><option value="agotado"'+(i.estado==='agotado'?' selected':'')+'>Agotado</option><option value="oculto"'+(i.estado==='oculto'?' selected':'')+'>Oculto</option></select></div>'});
    h+='</div>'});
   h+='<button class="btn-main" id="rbc-o" style="margin-top:6px">Ver últimas órdenes</button><div id="rbc-ord" style="margin-top:10px;font-size:.72rem"></div>';L.innerHTML=h;
-  L.querySelectorAll('[data-i]').forEach(function(b){b.onclick=function(){subeImg(function(u){post('/api/rbx/admin',{accion:'item',k:b.getAttribute('data-i'),imagen:u},adm()).then(function(x){aviso(x.mensaje||'Imagen guardada');rec()})})};b.oncontextmenu=function(ev){ev.preventDefault();post('/api/rbx/admin',{accion:'item',k:b.getAttribute('data-i'),imagen:''},adm()).then(function(){aviso('Imagen quitada');rec()})}});
   L.querySelectorAll('[data-reg]').forEach(function(s){s.onchange=function(){post('/api/rbx/admin',{accion:'region',id:s.getAttribute('data-reg'),estado:s.value},adm()).then(function(x){aviso(x.mensaje||'Listo')})}});
   L.querySelectorAll('[data-e]').forEach(function(s){s.onchange=function(){post('/api/rbx/admin',{accion:'item',k:s.getAttribute('data-e'),estado:s.value},adm()).then(function(x){aviso(x.mensaje||'Listo')})}});
   L.querySelectorAll('[data-p]').forEach(function(s){s.onchange=function(){post('/api/rbx/admin',{accion:'item',k:s.getAttribute('data-p'),precio:s.value},adm()).then(function(x){aviso(x.mensaje||'Listo');rec()})}});
@@ -2605,100 +2599,6 @@ function inyecta(){var b=document.querySelector('button.ceo-btn[onclick*="revend
  if(b&&!document.querySelector('button.ceo-btn[onclick*="rbxtarjetas"]')){var n=document.createElement('button');n.className='ceo-btn';n.setAttribute('onclick',"cargarAccionCEO('rbxtarjetas')");n.textContent='Roblox tarjetas';b.parentNode.insertBefore(n,b.nextSibling)}}
 setInterval(inyecta,1500);
 try{TITULOS_CEO.rbxtarjetas='Roblox tarjetas';CEO_SOLO.push('rbxtarjetas')}catch(e){}
-})();</script>
-<style id="lt-gift-css">
-.ff-reg{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
-.ff-reg button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:13px 8px;border-radius:16px;border:1px solid var(--border-color);background:var(--bg-card);color:var(--text-main);font-weight:900;font-size:.82rem;letter-spacing:.5px;cursor:pointer;transition:transform .15s,box-shadow .15s}
-.ff-reg button:active{transform:scale(.96)}
-.ff-reg button b{font-size:1.25rem;line-height:1}
-.ff-reg button small{font-size:.6rem;color:var(--text-muted);font-weight:700;letter-spacing:.3px}
-.ff-reg button.on{border-color:var(--accent-glow);color:var(--accent-glow);box-shadow:0 0 0 1px var(--accent-glow) inset,0 0 18px rgba(0,240,255,.18)}
-#seccion-giftcards .gx-grid{margin-top:4px}
-.ceo-ffid-row{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--border-color);font-size:.78rem}
-.ceo-ffid-row .n{flex:1;min-width:0;font-weight:800}
-.ceo-ffid-row .n small{display:block;color:var(--text-muted);font-weight:700;font-size:.66rem;margin-top:2px}
-.ceo-ffid-row button.st{width:32px;height:32px;border-radius:10px;border:1px solid var(--border-color);background:var(--bg-card);color:var(--text-main);font-weight:900;font-size:1.05rem;cursor:pointer}
-.ceo-ffid-row input{width:64px;text-align:center;background:var(--bg-main);border:1px solid var(--border-color);color:var(--text-main);border-radius:10px;padding:7px 4px;font-weight:800;font-size:.85rem;box-sizing:border-box}
-.ceo-ffid-row select{background:var(--bg-main);border:1px solid var(--border-color);color:var(--text-main);border-radius:10px;padding:7px 4px;font-size:.72rem}
-</style>
-<script id="lt-gift-js">(function(){
-var W=typeof WORKER_URL!=='undefined'?WORKER_URL:'https://tienda.lester-tiendadiamantes.workers.dev';
-function $(i){return document.getElementById(i)}
-function E(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-function aviso(t,k){try{mostrarNotificacion(t,k)}catch(e){}}
-function post(p,b,h){return fetch(W+p,{method:'POST',headers:Object.assign({'Content-Type':'application/json'},h||{}),body:JSON.stringify(b)}).then(function(r){return r.json().catch(function(){return {}}).then(function(j){j._st=r.status;return j})})}
-function adm(){try{return cabecerasApi()}catch(e){return {}}}
-function fmt(n){return String(Math.round(Number(n)*100)/100)}
-function subeImg(cb){var f=document.createElement('input');f.type='file';f.accept='image/*';f.onchange=function(){var a=f.files&&f.files[0];if(!a)return;try{mostrarCarga('Optimizando imagen...')}catch(e){}comprimirImagen(a,640,1e5).then(function(u){try{ocultarCarga()}catch(e){}cb(u)}).catch(function(){try{ocultarCarga()}catch(e){}aviso('No se pudo procesar la imagen','warn')})};f.click()}
-function thumb(u,attr){return '<button type="button" '+attr+' style="width:38px;height:38px;border-radius:10px;border:1px dashed var(--border-color);background:var(--bg-main);color:var(--text-muted);font-weight:900;padding:0;overflow:hidden;cursor:pointer;flex:0 0 auto">'+(u?'<img src="'+E(u)+'" style="width:100%;height:100%;object-fit:contain">':'+')+'</button>'}
-
-/* ===== GIFT CARDS: Roblox sale de Juegos y vive aquí ===== */
-function montaGift(){
- var g=$('gx-grid'),sel=$('seccion-juegos-selector');if(!g||!sel||$('seccion-giftcards'))return;
- var rc=g.querySelector('.gx-card[data-juego="roblox"]');if(!rc)return;
- var cl=rc.cloneNode(true);var st=cl.querySelector('.gx-star');if(st)st.remove();
- cl.setAttribute('onclick','abrirRoblox()');cl.removeAttribute('data-juego');cl.style.display='';
- var s=document.createElement('div');s.id='seccion-giftcards';s.className='vista-sec';s.style.display='none';
- s.innerHTML='<div class="back-row"><button class="back-btn" onclick="cambiarSeccion(\'inicio\', document.getElementById(\'nav-btn-inicio\'))"><svg viewBox="0 0 24 24"><path d="M15.41 16.59L10.83 12l4.58-4.59L14 6l-6 6 6 6 1.41-1.41z"/></svg> Volver</button></div><div class="gx-head"><div class="gx-titulo"><span class="gx-barra"></span><h2>Gift Cards</h2><span class="gx-count">1</span></div></div><div class="gx-grid" id="gift-grid"></div>';
- sel.parentNode.insertBefore(s,sel.nextSibling);$('gift-grid').appendChild(cl);
- rc.remove();
- try{actualizarJuegos(false)}catch(e){var c=$('gx-count');if(c)c.innerText=g.querySelectorAll('.gx-card').length}
- var gb=document.querySelector('#itab-gift .itab-t small');if(gb)gb.textContent='Roblox y más';
- var rb=document.querySelector('#seccion-roblox .back-btn');if(rb){rb.setAttribute('onclick','abrirGift()');var sv=rb.querySelector('svg');rb.innerHTML=(sv?sv.outerHTML:'')+' Volver a Gift Cards'}
-}
-var gDepth=0;['actualizarJuegos','ordenarJuegos'].forEach(function(n){var o=window[n];if(typeof o!=='function')return;window[n]=function(){var c=document.getElementById('gift-grid');c=c&&c.firstElementChild;gDepth++;if(c)c.classList.remove('gx-card');try{return o.apply(this,arguments)}finally{gDepth--;if(c&&gDepth===0)c.classList.add('gx-card')}}});
-window.abrirGift=function(){try{mostrarVista('seccion-giftcards');try{marcarNav('nav-btn-inicio')}catch(e){}}catch(e){}};
-var oTab=window.tabInicio;
-if(typeof oTab==='function')window.tabInicio=function(o){
- if(o!==1)return oTab.apply(this,arguments);
- var t=$('inicio-tabs');if(t)t.setAttribute('data-pos','1');
- var a=$('itab-juegos'),b=$('itab-gift');if(a)a.classList.remove('sel');if(b)b.classList.add('sel');
- setTimeout(abrirGift,260);setTimeout(function(){oTab(-1)},900)};
-montaGift();setTimeout(montaGift,800);setTimeout(montaGift,2500);
-
-/* ===== FREE FIRE: LATAM/USA vs INDONESIA ===== */
-var FF={r:'L',id:[],ok:false};
-function itemsID(){return FF.id.filter(function(x){return x.estado!=='oculto'}).map(function(x){return Object.assign({},x,{extra:false})})}
-var oLP=window.listaPaquetes;
-if(typeof oLP==='function')window.listaPaquetes=function(e){if(e==='freefire'&&FF.r==='I')return itemsID();return oLP.apply(this,arguments)};
-function cargaID(cb){fetch(W+'/api/ffid/catalogo',{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){FF.id=(j&&j.items)||[];FF.ok=true;if(cb)cb()}).catch(function(){if(cb)cb()})}
-function pintaReg(){var h=$('ff-regiones');if(!h)return;h.setAttribute('data-pos',FF.r==='I'?'1':'0');h.querySelectorAll('[data-r]').forEach(function(b){b.classList.toggle('sel',b.getAttribute('data-r')===FF.r)});
- var tabs=$('ff-tabs');if(tabs)tabs.style.display=FF.r==='I'?'none':''}
-function cambiaReg(r){if(FF.r===r)return;FF.r=r;try{ofertaSeleccionada=null}catch(e){}
- if(r==='I'){try{ltFFTab('d')}catch(e){}}
- pintaReg();var go=function(){try{renderizarPaquetesTienda()}catch(e){}};go();if(r==='I'&&!FF.ok)cargaID(go);else if(r==='I')cargaID(go)}
-function montaFF(){var s=$('seccion-ffreg-done');var sec=$('seccion-freefire');if(!sec||$('ff-regiones'))return;
- var t=sec.querySelector('.section-title');if(!t)return;
- var w=document.createElement('div');w.innerHTML='<div class="section-title">SELECCIONA LA REGIÓN</div><div class="seg2" id="ff-regiones" data-pos="0"><button type="button" class="itab sel" data-r="L"><span class="itab-t"><b>🌎 LATAM / USA</b></span></button><button type="button" class="itab" data-r="I"><span class="itab-t"><b>🇮🇩 INDONESIA</b></span></button></div>';
- while(w.firstChild)t.parentNode.insertBefore(w.firstChild,t);
- $('ff-regiones').querySelectorAll('[data-r]').forEach(function(b){b.onclick=function(){cambiaReg(b.getAttribute('data-r'))}});
- cargaID();}
-montaFF();setTimeout(montaFF,800);setTimeout(montaFF,2500);
-
-/* ===== CEO: Free Fire Indonesia (precios +/-) ===== */
-function pintaCEO(a){a.innerHTML='<div class="ceo-action-form"><h4>Free Fire Indonesia</h4><p style="font-size:.74rem;color:var(--text-muted);margin:0 0 10px">Precios en ORO LT. Usa − / + (0.10) o escribe el valor. «Costo» es lo que cobra el proveedor.</p><div id="ffc-l">Cargando…</div></div>';
- var tm={};
- function guarda(id,body,fn){body.accion='item';body.id=id;post('/api/ffid/admin',body,adm()).then(function(x){aviso(x.mensaje||'Listo',x._st===200?undefined:'warn');if(fn)fn(x)})}
- function rec(){post('/api/ffid/admin',{accion:'ver'},adm()).then(function(j){var L=$('ffc-l');if(!L)return;if(j._st===401){L.textContent='Sin permiso: entra con el acceso de administrador';return}
-  var h=j.sinProveedor?'<div style="color:#ffb020;font-size:.75rem;margin-bottom:8px">No se pudo leer el catálogo de Indonesia del proveedor (costos no disponibles). Revisa /api/ffid/diag</div>':'';
-  (j.items||[]).forEach(function(i){h+='<div class="ceo-ffid-row">'+thumb(i.imagen,'data-i="'+i.id+'"')+'<div class="n" style="flex:1 1 0">'+E(i.nombre)+'<small>'+(i.costo==null?'costo sin datos':'costo '+fmt(i.costo))+' · saldo móvil '+E(i.precioSaldo)+'</small></div><div style="display:flex;gap:6px;align-items:center;width:100%"><button class="st" data-m="'+i.id+'">−</button><input type="number" step="0.01" data-p="'+i.id+'" value="'+E(i.precioUsdt)+'" style="width:78px"><button class="st" data-a="'+i.id+'">+</button><select data-e="'+i.id+'" style="flex:1;min-width:0"><option value="activo"'+(i.estado==='activo'?' selected':'')+'>Activo</option><option value="agotado"'+(i.estado==='agotado'?' selected':'')+'>Agotado</option><option value="oculto"'+(i.estado==='oculto'?' selected':'')+'>Oculto</option></select></div></div>'});
-  L.innerHTML=h;
-  function paso(id,d){var inp=L.querySelector('[data-p="'+id+'"]');var v=Math.max(0.01,Math.round((Number(inp.value)+d)*100)/100);inp.value=v;clearTimeout(tm[id]);tm[id]=setTimeout(function(){guarda(id,{precio:v},function(x){if(x._st!==200)rec()})},700)}
-  L.querySelectorAll('[data-i]').forEach(function(b){b.onclick=function(){subeImg(function(u){guarda(b.getAttribute('data-i'),{imagen:u},function(){rec()})})};b.oncontextmenu=function(ev){ev.preventDefault();guarda(b.getAttribute('data-i'),{imagen:''},function(){rec()})}});
-  L.querySelectorAll('[data-m]').forEach(function(b){b.onclick=function(){paso(b.getAttribute('data-m'),-0.1)}});
-  L.querySelectorAll('[data-a]').forEach(function(b){b.onclick=function(){paso(b.getAttribute('data-a'),0.1)}});
-  L.querySelectorAll('[data-p]').forEach(function(i){i.onchange=function(){guarda(i.getAttribute('data-p'),{precio:i.value},function(x){if(x._st!==200)rec()})}});
-  L.querySelectorAll('[data-e]').forEach(function(s){s.onchange=function(){guarda(s.getAttribute('data-e'),{estado:s.value})}})})}
- rec()}
-var oc=window.cargarAccionCEO;
-if(typeof oc==='function')window.cargarAccionCEO=function(e){
- if(e==='ffid'){var ok=false;try{ok=esCEOUsuario()}catch(x){}if(!ok){aviso('Acceso solo para el CEO');return}
-  try{if($('seccion-ceo').style.display==='none'){mostrarVista('seccion-ceo');marcarNav('nav-btn-perfil')}}catch(x){}
-  try{$('ceo-pagina-titulo').innerText='Free Fire Indonesia'}catch(x){}pintaCEO($('ceo-resultado'));return}
- return oc.apply(this,arguments)};
-function inyecta(){var b=document.querySelector('button.ceo-btn[onclick*="rbxtarjetas"]')||document.querySelector('button.ceo-btn[onclick*="revendedores"]')||document.querySelector('button.ceo-btn[onclick*="mantenimiento"]');
- if(b&&!document.querySelector('button.ceo-btn[onclick*="\'ffid\'"]')){var n=document.createElement('button');n.className='ceo-btn';n.setAttribute('onclick',"cargarAccionCEO('ffid')");n.textContent='Free Fire Indonesia';b.parentNode.insertBefore(n,b.nextSibling)}}
-setInterval(inyecta,1500);
 })();</script>
 </body>
 </html>
