@@ -32,7 +32,25 @@ const NODOS = [
   'https://bsc-rpc.publicnode.com',
   'https://bsc-dataseed1.defibit.io',
   'https://1rpc.io/bnb',
+  'https://bsc-dataseed2.binance.org',
+  'https://bsc-dataseed3.binance.org',
+  'https://bsc-dataseed4.binance.org',
+  'https://bsc-dataseed2.defibit.io',
+  'https://bsc-dataseed1.ninicoin.io',
+  'https://bsc.drpc.org',
+  'https://bsc.meowrpc.com',
+  'https://binance.llamarpc.com',
+  'https://bsc-mainnet.public.blastapi.io',
+  'https://endpoints.omniatech.io/v1/bsc/mainnet/public',
+  'https://bnb.rpc.subquery.network/public',
+  'https://public-bsc.nownodes.io',
 ];
+// Opcional: una URL propia (Alchemy/Ankr/etc.) en la variable RPC_BSC se prueba primero
+function listaNodos() {
+  const extra = String(globalThis.__RPC_BSC || '').trim();
+  const mezcla = NODOS.slice().sort(() => Math.random() - 0.5);
+  return extra ? [extra, ...mezcla] : mezcla;
+}
 const CONFIRMACIONES = 3;           // bloques que se esperan antes de acreditar (unos segundos)
 const VIGENCIA_MS = 5 * 60 * 1000;   // una orden vale 5 minutos
 const TROZO = 1500;                 // bloques por consulta
@@ -52,10 +70,12 @@ function relleno(dir) { return '0x' + '0'.repeat(24) + dir.toLowerCase().replace
 // ---------- Nodo BSC ----------
 async function rpc(metodo, params) {
   let ultimoError = null;
-  for (const url of NODOS) {
+  const limite = Date.now() + 9000;
+  for (const url of listaNodos()) {
+    if (Date.now() > limite) break;
     try {
       const ctl = new AbortController();
-      const t = setTimeout(() => ctl.abort(), 7000);
+      const t = setTimeout(() => ctl.abort(), 5000);
       const r = await fetch(url, {
         method: 'POST', signal: ctl.signal,
         headers: { 'Content-Type': 'application/json' },
@@ -399,6 +419,29 @@ async function rutaUsdt(req, env, ruta, url) {
     if (fila.estado !== 'pendiente' || fila.creado + VIGENCIA_MS < Date.now()) return json({ resultado: 'expirada', mensaje: 'La orden ya venció.' });
     await env.DB.prepare("UPDATE pagos_usdt SET estado = 'cancelada' WHERE id = ? AND estado = 'pendiente'").bind(id).run();
     return json({ resultado: 'cancelada' });
+  }
+
+  // Diagnóstico de solo lectura: muestra qué ve cada nodo BSC (no cambia nada)
+  if (ruta === '/api/usdt/diag' && req.method === 'GET') {
+    const sal = { direccion: direccionDe(env), nodos: [] };
+    for (const nodo of listaNodos()) {
+      const it = { nodo: nodo.replace(/(https:\/\/[^/]+).*/, '$1') };
+      try {
+        const post = async (metodo, params) => {
+          const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 7000);
+          const r = await fetch(nodo, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: metodo, params }) });
+          clearTimeout(t); return await r.json();
+        };
+        const h = await post('eth_blockNumber', []);
+        const cab = parseInt(h.result, 16); it.bloque = cab;
+        const l = await post('eth_getLogs', [{ address: CONTRATO_USDT, fromBlock: aHex(cab - 1200), toBlock: aHex(cab), topics: [TOPIC_TRANSFER, null, relleno(direccionDe(env))] }]);
+        if (l.error) it.error = l.error.message || 'error';
+        else it.recibidos = (l.result || []).map((g) => ({ bloque: parseInt(g.blockNumber, 16), monto: (Number(BigInt(g.data) / (10n ** 12n)) / 1e6), tx: g.transactionHash }));
+      } catch (e) { it.error = String(e && e.message || e); }
+      sal.nodos.push(it);
+    }
+    try { const c = await env.DB.prepare("SELECT v FROM kv WHERE k = 'usdt_cursor'").first(); sal.cursor = c ? c.v : null; } catch (e) {}
+    return json(sal);
   }
 
   if (ruta === '/api/usdt/revisar' && req.method === 'GET') {
@@ -2805,6 +2848,7 @@ async function rutaRev(req, env, url) {
 
 export default {
   async fetch(req, env, ctx) {
+    globalThis.__RPC_BSC = env.RPC_BSC || '';
     // Si la petición viene de una página web (trae Origin) que NO es tu tienda, se corta aquí.
     // Las llamadas de servidor (webhook de G2Bulk, reenviador de SMS, Telegram) no traen Origin y siguen funcionando.
     const origenPeticion = req.headers.get('Origin');
@@ -2933,6 +2977,7 @@ export default {
 
   // Cada minuto: revisa pagos nuevos aunque nadie tenga la tienda abierta
   async scheduled(event, env, ctx) {
+    globalThis.__RPC_BSC = env.RPC_BSC || '';
     ctx.waitUntil((async () => {
       try { await escanear(env, true); } catch (e) { /* se reintenta al minuto siguiente */ }
       try { await limpiar(env); } catch (e) {}
