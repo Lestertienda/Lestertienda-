@@ -860,7 +860,7 @@ async function g2PedirUnico(env, origen, cuerpo, forzar) {
     });
     if (G2_OK.test(o.status)) await g2Finalizar(env, recargaId, true);
     else if (G2_MAL.test(o.status)) await g2Finalizar(env, recargaId, false);
-    else await g2MarcarProvisional(env, recargaId); // el proveedor ya descontó: se muestra Completado al instante (si falla luego, se reembolsa solo)
+    else await g2MarcarProvisional(env, recargaId); // el proveedor la aceptó: sigue Pendiente hasta que él la complete o falle
     await marcarCambio(env);
     return { resultado: 'enviada', estado: o.status };
   }
@@ -917,12 +917,13 @@ async function g2PedirConReintento(env, origen, cuerpo, forzar) {
   return { resultado: r.resultado, estado, mensaje: motivo };
 }
 
-// El proveedor aceptó la orden y descontó: la web la muestra Completado de inmediato. g2Finalizar la confirma o, si fallara, la cancela y reembolsa.
+// El proveedor aceptó la orden: sigue Pendiente hasta que g2Finalizar la complete (COMPLETED) o la cancele y reembolse (FAILED).
 async function g2MarcarProvisional(env, recargaId) {
   await editarKv(env, 'solicitudes', (s) => {
     const x = s && Array.isArray(s.recargas) ? s.recargas.find((q) => String(q.id) === String(recargaId)) : null;
     if (!x || x.estado !== 'Pendiente') return null;
-    x.estado = 'Completado'; x.g2Provisional = true; x.actualizado = Date.now(); x.auto = true;
+    // Ya NO se marca Completado por adelantado: queda Pendiente hasta que el proveedor confirme (COMPLETED) o falle (se reembolsa)
+    x.g2Procesando = true; x.actualizado = Date.now();
     return s;
   });
 }
