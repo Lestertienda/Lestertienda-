@@ -1185,6 +1185,161 @@ async function esAdminG2(req, env, url) {
   return false;
 }
 
+
+// =====================================================================
+//  PASE ÉLITE  (recompensas por recargas de Free Fire LATAM/USA)
+//  Todo se decide AQUÍ: umbrales, premios y conteo. El teléfono solo pide.
+// =====================================================================
+const PASE_PASOS = [
+  { k: 'p01', req: 5, lt: 0.02 },
+  { k: 'p02', req: 10, lt: 0.1, nv: 1 },
+  { k: 'p03', req: 15, lt: 0.01 },
+  { k: 'p04', req: 20, pk: [110], nv: 2 },
+  { k: 'p05', req: 30, lt: 0.02 },
+  { k: 'p06', req: 35, lt: 0.02 },
+  { k: 'p07', req: 40, lt: 0.025 },
+  { k: 'p08', req: 50, pk: [110, 110], nv: 3 },
+  { k: 'p09', req: 60, lt: 0.03 },
+  { k: 'p10', req: 70, lt: 0.03 },
+  { k: 'p11', req: 110, lt: 0.04 },
+  { k: 'p12', req: 150, lt: 0.03 },
+  { k: 'p13', req: 200, lt: 0.1 },
+  { k: 'p14', req: 250, lt: 0.1 },
+  { k: 'p15', req: 350, lt: 0.1 },
+  { k: 'p16', req: 450, lt: 0.2 },
+  { k: 'p17', req: 510, lt: 0.2 },
+  { k: 'p18', req: 650, pk: [341], nv: 4 },
+  { k: 'p19', req: 700, lt: 0.4 },
+  { k: 'p20', req: 800, lt: 0.4 },
+  { k: 'p21', req: 1000, lt: 0.4 },
+  { k: 'p22', req: 3500, lt: 0.2 },
+  { k: 'p23', req: 4500, pk: [572], nv: 5 },
+  { k: 'p24', req: 5000, lt: 0.35 },
+  { k: 'p25', req: 6000, lt: 0.4 },
+  { k: 'p26', req: 6500, lt: 0.5 },
+  { k: 'p27', req: 7500, pk: [1166], nv: 6 },
+  { k: 'p28', req: 8000, lt: 0.55 },
+  { k: 'p29', req: 8500, lt: 0.6 },
+  { k: 'p30', req: 10000, pk: [2398], nv: 7 },
+  { k: 'p31', req: 15000, lt: 0.65 },
+  { k: 'p32', req: 30000, pk: [2398, 2398], nv: 8 },
+  { k: 'p33', req: 33000, lt: 0.7 },
+  { k: 'p34', req: 40000, lt: 0.75 },
+  { k: 'p35', req: 55000, pk: [6160], nv: 9 },
+];
+async function paseTabla(env) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS pase_claims (correo TEXT, paso TEXT, estado TEXT, ts INTEGER, rec TEXT, PRIMARY KEY (correo, paso))').run();
+}
+// Todas las recargas completadas del usuario (cualquier juego), sin contar los premios del pase
+async function paseConteo(env, correo) {
+  const sol = await leerKv(env, 'solicitudes');
+  if (!sol || !Array.isArray(sol.recargas)) return 0;
+  let n = 0;
+  for (const r of sol.recargas) {
+    if (String(r.correo || '').toLowerCase().trim() !== correo) continue;
+    if (r.moneda === 'pase' || r.recompensa) continue; // los premios del pase no cuentan
+    if (r.estado !== 'Completado' || r.g2Provisional) continue;
+    n++;
+  }
+  return n;
+}
+async function rutaPase(req, env, ruta, url, ctx) {
+  if (req.method !== 'POST') return json({ mensaje: 'Método no permitido' }, 405);
+  let c; try { c = await req.json(); } catch (e) { return json({ mensaje: 'JSON no válido' }, 400); }
+  const cl = await chatAuth(env, c, false);
+  if (!cl) return json({ mensaje: 'Sesión no válida' }, 401);
+  await paseTabla(env);
+  const filas = (await env.DB.prepare('SELECT paso, estado, ts, rec FROM pase_claims WHERE correo = ?').bind(cl.correo).all()).results || [];
+
+  if (ruta === '/api/pase/estado') {
+    const n = await paseConteo(env, cl.correo);
+    const sol = await leerKv(env, 'solicitudes');
+    const mapa = {};
+    for (const f of filas) {
+      let est = f.estado;
+      if (est === 'diamantes' && f.rec) {
+        let ids = []; try { ids = JSON.parse(f.rec); } catch (e) {}
+        const rs = (sol && Array.isArray(sol.recargas)) ? sol.recargas.filter((r) => ids.includes(String(r.id))) : [];
+        if (rs.length && rs.every((r) => r.estado === 'Completado')) est = 'entregado';
+        else if (rs.some((r) => r.estado === 'Cancelado')) est = 'revision';
+        else est = 'proceso';
+      } else if (est === 'proceso' && Date.now() - f.ts > 180000) est = 'revision';
+      else if (est === 'listo') est = 'listo';
+      mapa[f.paso] = est;
+    }
+    return json({ n, claims: mapa });
+  }
+
+  if (ruta === '/api/pase/reclamar') {
+    const paso = PASE_PASOS.find((x) => x.k === String(c.paso || ''));
+    if (!paso) return json({ mensaje: 'Premio no válido' }, 400);
+    const g = await gateDatos(env);
+    if (g.mant && g.mant.on && cl.correo !== adminCorreo(env)) return json({ mensaje: 'La tienda está en mantenimiento' }, 503);
+    if (g.c.includes(cl.correo) || g.u.includes(rl(cl.nombre))) return json({ mensaje: 'Cuenta bloqueada' }, 403);
+    const n = await paseConteo(env, cl.correo);
+    if (n < paso.req) return json({ mensaje: 'Aún no llegas a ' + paso.req + ' recargas' }, 409);
+
+    // Premios de diamantes: se valida la cuenta y se arma todo ANTES de marcar el reclamo
+    let jugador = '', pkgs = [];
+    if (paso.pk) {
+      jugador = String(c.idJugador || '').trim();
+      if (!/^[0-9]{5,25}$/.test(jugador)) return json({ mensaje: 'ID de jugador no válido' }, 400);
+      const cfg = await leerKv(env, 'config');
+      const lista = paquetesDe(cfg, 'freefire');
+      for (const d of paso.pk) {
+        const p = lista.find((x) => Number(x.diamantesNum) === d);
+        if (!p) return json({ mensaje: 'El paquete de ' + d + ' diamantes no está disponible ahora. Intenta más tarde.' }, 409);
+        pkgs.push(p);
+      }
+      let v; try { v = await g2Validar(env, { juego: 'freefire', id: jugador }); } catch (e) { v = { estado: 'error' }; }
+      if (!v || v.estado !== 'valido') return json({ mensaje: v && v.estado === 'invalido' ? 'No encontramos esa cuenta de Free Fire' : 'No se pudo verificar la cuenta. Intenta otra vez.' }, 422);
+    }
+
+    // Compuerta: una sola vez por premio y por usuario
+    const ins = await env.DB.prepare("INSERT OR IGNORE INTO pase_claims (correo, paso, estado, ts, rec) VALUES (?, ?, 'proceso', ?, NULL)").bind(cl.correo, paso.k, Date.now()).run();
+    if (!ins.meta || ins.meta.changes !== 1) return json({ mensaje: 'Este premio ya fue reclamado' }, 409);
+    const deshacer = () => env.DB.prepare('DELETE FROM pase_claims WHERE correo = ? AND paso = ?').bind(cl.correo, paso.k).run();
+
+    if (paso.lt) {
+      let saldo = null;
+      const okc = await editarKv(env, 'usuarios', (lista) => {
+        if (!Array.isArray(lista)) return null;
+        const u = lista.find((x) => String(x.correo || '').toLowerCase().trim() === cl.correo);
+        if (!u) return null;
+        const antes = u.balanceUSDT === undefined ? (u.balance || 0) : u.balanceUSDT;
+        u.balanceUSDT = parseFloat((antes + paso.lt).toFixed(3)); u.balance = u.balanceUSDT;
+        saldo = u.balanceUSDT;
+        return lista;
+      });
+      if (!okc) { await deshacer(); return json({ mensaje: 'No se pudo acreditar. Intenta de nuevo.' }, 503); }
+      await env.DB.prepare("UPDATE pase_claims SET estado = 'listo' WHERE correo = ? AND paso = ?").bind(cl.correo, paso.k).run();
+      await marcarCambio(env);
+      return json({ ok: true, tipo: 'oro', lt: paso.lt, saldo });
+    }
+
+    // Diamantes: se crean las recargas (precio 0, moneda 'pase') y el servidor las envía al proveedor
+    const base = Date.now();
+    const ids = pkgs.map((p, i) => String(base + i));
+    const okr = await editarKv(env, 'solicitudes', (s) => {
+      if (!s || !Array.isArray(s.recargas)) return null;
+      pkgs.forEach((p, i) => {
+        s.recargas.push({ id: Number(ids[i]), fecha: new Date().toISOString(), usuario: cl.nombre, correo: cl.correo, idJugador: jugador, detalle: String(p.diamantesNum), unidad: 'Diamantes', diamantesNum: p.diamantesNum, paqueteId: p.id, precio: 0, moneda: 'pase', juego: 'Free Fire', estado: 'Pendiente', recompensa: 'pase:' + paso.k });
+      });
+      return s;
+    });
+    if (!okr) { await deshacer(); return json({ mensaje: 'No se pudo crear el pedido. Intenta de nuevo.' }, 503); }
+    await env.DB.prepare("UPDATE pase_claims SET estado = 'diamantes', rec = ? WHERE correo = ? AND paso = ?").bind(JSON.stringify(ids), cl.correo, paso.k).run();
+    await marcarCambio(env);
+    const trabajo = (async () => {
+      try { if ((await leerKv(env, 'g2_origen')) !== url.origin) await guardarKv(env, 'g2_origen', url.origin); } catch (e) {}
+      for (const id of ids) { try { await g2PedirConReintento(env, url.origin, { id, correo: cl.correo }, false); } catch (e) {} }
+    })();
+    if (ctx && ctx.waitUntil) ctx.waitUntil(trabajo.catch(() => {})); else await trabajo;
+    return json({ ok: true, tipo: 'diamantes', pedidos: ids.length });
+  }
+  return json({ mensaje: 'No encontrado' }, 404);
+}
+
 async function rutaG2(req, env, ruta, url, ctx) {
   const leer = async () => { try { return await req.json(); } catch (e) { return null; } };
   if (ruta === '/api/g2/webhook' && req.method === 'POST') return await g2Webhook(req, env);
@@ -2905,6 +3060,11 @@ export default {
 
     if (ruta.startsWith('/api/chat/')) {
       try { return await rutaChat(req, env, ruta); }
+      catch (e) { return json({ mensaje: 'Error interno: ' + (e && e.message ? e.message : e) }, 500); }
+    }
+
+    if (ruta.startsWith('/api/pase/')) {
+      try { return await rutaPase(req, env, ruta, url, ctx); }
       catch (e) { return json({ mensaje: 'Error interno: ' + (e && e.message ? e.message : e) }, 500); }
     }
 
