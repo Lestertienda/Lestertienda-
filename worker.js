@@ -3149,7 +3149,8 @@ export default {
       try { await g2Respaldo(env); } catch (e) {}
       try { await saldoConciliar(env); } catch (e) {}
       try { if (new Date(event.scheduledTime).getUTCMinutes() % 10 === 0) await saldoLimpiar(env); } catch (e) {}
-      try { if (new Date(event.scheduledTime).getUTCMinutes() % 30 === 0) await g2SincronizarPrecios(env); } catch (e) {}
+      // Precios FIJOS: ya no suben solos. Solo cambian cuando el CEO los edita (o si activas la variable G2_AUTOPRECIO=1).
+      try { if (env.G2_AUTOPRECIO === '1' && new Date(event.scheduledTime).getUTCMinutes() % 30 === 0) await g2SincronizarPrecios(env); } catch (e) {}
     })());
   },
 };
