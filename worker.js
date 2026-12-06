@@ -3112,9 +3112,12 @@ export default {
         if (!(await tokenAdminValido(req, env))) {
           const previo = (await leerKv(env, 'usuarios')) || [];
           const rangos = new Map((Array.isArray(previo) ? previo : []).map((u) => [String(u.correo || '').toLowerCase().trim(), u.rango]));
+          // Revendedor Pro: los precios especiales solo los cambia el admin; un usuario no puede ponerse los suyos
+          const pros = new Map((Array.isArray(previo) ? previo : []).map((u) => [String(u.correo || '').toLowerCase().trim(), u.proPrecios]));
           for (const u of cuerpo.usuarios) {
             const k = String((u && u.correo) || '').toLowerCase().trim();
             if (rangos.has(k) && rangos.get(k) !== undefined) u.rango = rangos.get(k); else delete u.rango;
+            if (pros.has(k) && pros.get(k) !== undefined) u.proPrecios = pros.get(k); else delete u.proPrecios;
           }
         }
         // Usuarios nuevos: solo entran si verificaron su correo con el código (el admin queda exento)
