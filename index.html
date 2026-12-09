@@ -4,9 +4,10 @@
 <script>function __s(i,d,e){try{var t=atob(d.split('').reverse().join('')),b=Uint8Array.from(t,function(c){return c.charCodeAt(0)}),x=document.createElement('style');if(i)x.id=i;x.textContent=new TextDecoder().decode(b);e.parentNode.insertBefore(x,e)}catch(r){}}function __r(d){try{var t=atob(d.split('').reverse().join('')),k='Lt#9xQ!v7Rz@2mWp'+location.hostname,u=new Uint8Array(t.length),n;for(n=0;n<t.length;n++)u[n]=t.charCodeAt(n)^k.charCodeAt(n%k.length);var x=document.createElement('script');x.text=new TextDecoder().decode(u);document.head.appendChild(x);x.parentNode.removeChild(x)}catch(r){console.error(r)}}</script>
 
 
+
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' https://tienda.lester-tiendadiamantes.workers.dev https://api.cloudinary.com https://cdn.jsdelivr.net; object-src 'none'; base-uri 'none'; form-action 'self'; manifest-src 'self'; worker-src 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<script src="x/fa35ecce.js?v=20261206b"></script>
+<script src="x/fa35ecce.js?v=20261208b"></script>
 
 
     <meta charset="UTF-8">
@@ -34,7 +35,7 @@
 
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#07090e">
-    <script src="x/f14a5549.js?v=20261206b"></script>
+    <script src="x/f14a5549.js?v=20261208b"></script>
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -42,7 +43,7 @@
     <link rel="apple-touch-icon" href="icon-192.png?v=30">
 
 
-    <script src="x/41253ec7.js?v=20261206b"></script>
+    <script src="x/41253ec7.js?v=20261208b"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&display=swap" rel="stylesheet" media="print" onload="this.media='all'"><noscript><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800;900&display=swap" rel="stylesheet"></noscript>
 </head>
@@ -266,7 +267,7 @@
         </div></div>
     <section id="lt-seo" aria-label="Centro de recargas de juegos"><h2>Centro de recargas de juegos · Lester Tienda</h2><p>Recarga diamantes de <b>Free Fire por ID</b> en nuestro centro de recarga de Garena, y también <b>Blood Strike</b>, <b>Call of Duty Mobile</b>, <b>Arena Breakout</b> y <b>Roblox</b>. Tienda de recargas: entrega rápida y automática, las 24 horas.</p><ul><li>Recarga Free Fire · diamantes por ID</li><li>Recarga Blood Strike</li><li>Recarga Call of Duty Mobile</li><li>Recarga Arena Breakout</li><li>Recarga Roblox</li></ul></section></div>
 
-<script src="x/c590244f.js?v=20261206b"></script>
+<script src="x/c590244f.js?v=20261208b"></script>
 
 
     <!-- 2. APLICACIÓN PRINCIPAL -->
@@ -466,7 +467,7 @@
 
                 <div class="section-title">PLAYER ID (Solo números de Free Fire)</div>
                 <div class="form-group">
-                    <input type="text" id="player-id-input" class="form-control no-left-icon" placeholder="Ej. 123456789" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                    <input type="text" id="player-id-input" class="form-control no-left-icon" placeholder="Escribe tu ID de jugador" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                 </div>
 
                 <div class="lt-fft" id="ff-tabs">
@@ -493,6 +494,48 @@
                 <button class="btn-main" onclick="procesarRecarga()">COMPLETAR RECARGA</button>
             </div>
 
+            <!-- SECCIÓN DETALLE MOBILE LEGENDS -->
+            <div id="seccion-mobilelegends" class="vista-sec" style="display: none;">
+                <div class="back-row">
+                    <button class="back-btn" onclick="irASelectorJuegos()"><svg viewBox="0 0 24 24"><path d="M15.41 16.59L10.83 12l4.58-4.59L14 6l-6 6 6 6 1.41-1.41z"/></svg> Volver a Juegos</button>
+                </div>
+                <div class="inject-slot" data-slot="mobilelegends"></div>
+
+                <div class="section-title">REGIÓN</div>
+                <div class="lt-regd"><div class="gl"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c2.8 2.6 4.2 5.8 4.2 9.5s-1.4 6.9-4.2 9.5c-2.8-2.6-4.2-5.8-4.2-9.5S9.2 5.1 12 2.5z"/></svg></div><div class="tt"><small>REGIÓN</small><b>Global</b></div><span class="chg">Seleccionada<i><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i></span></div>
+
+                <div class="section-title">PLAYER ID Y SERVIDOR (Solo números de Mobile Legends)</div>
+                <div class="form-group" id="ml-fg">
+                    <div class="lt-ml-row">
+                        <div class="lt-ml-c"><input type="text" id="player-id-input-ml" class="form-control no-left-icon" placeholder="ID de jugador" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '')"></div>
+                        <div class="lt-ml-c lt-sv"><input type="text" id="server-id-input-ml" class="form-control no-left-icon" placeholder="Servidor" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '')"></div>
+                    </div>
+                </div>
+
+                <div class="lt-fft" id="ml-tabs">
+                    <button type="button" class="on" data-t="d" onclick="ltMLTab('d')"><svg viewBox="0 0 24 24"><path d="M6 3h12l4 6-10 12L2 9z"/><path d="M2 9h20M9 3l3 6 3-6M12 21L9 9M12 21l3-12"/></svg>Diamantes</button>
+                    <button type="button" data-t="e" onclick="ltMLTab('e')"><svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19"/><path d="M6 14.5h4.5"/></svg>Paquetes extra</button>
+                </div>
+                <div class="section-title">SELECCIONA EL MÉTODO DE PAGO</div>
+                <div class="seg2 pay-seg" data-pos="0">
+                    <div id="btn-pay-usdt-ml" class="pay-method-pill-btn adm-btn active" onclick="seleccionarMetodoPago('usdt')">
+                        <img class="img-usdt" alt="USDT">
+                        <span>USDT</span>
+                    </div>
+                    <div id="btn-pay-saldo-ml" class="pay-method-pill-btn adm-btn" onclick="seleccionarMetodoPago('saldo')">
+                        <div style="width: 20px; height: 20px; background: var(--primary-blue); border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                            <svg viewBox="0 0 24 24" width="11" height="11" fill="#fff"><path d="M21 18v1c0 1.1-.9 2-2 2H5c-1.11 0-2-.9-2-2V5c0-1.1.89-2 2-2h14c1.1 0 2 .9 2 2v1h-9c-1.11 0-2 .9-2 2v8c0 1.1.89 2 2 2h9zm-9-2h10V8H12v8zm4-2.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/></svg>
+                        </div>
+                        <span>Saldo Móvil</span>
+                    </div>
+                </div>
+
+                <div class="section-title">SELECCIONA EL PAQUETE</div>
+                <div class="diamonds-grid" id="contenedor-grid-paquetes-ml" data-tab="d"></div>
+
+                <button class="btn-main" onclick="procesarRecarga()">COMPLETAR RECARGA</button>
+            </div>
+
             <!-- SECCIÓN DETALLE BLOOD STRIKE -->
             <div id="seccion-bloodstrike" class="vista-sec" style="display: none;">
                 <div class="back-row">
@@ -501,9 +544,12 @@
                 <div class="lt-ads gm-banner"><div class="lt-ads-frame"><div class="lt-ads-in"><img alt="Blood Strike · Recarga por ID" src="img/2501fae77192.webp" decoding="async" loading="lazy"></div></div></div>
                 <div class="inject-slot" data-slot="bloodstrike"></div>
 
+                <div class="section-title">REGIÓN</div>
+                <div class="lt-regd"><div class="gl"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c2.8 2.6 4.2 5.8 4.2 9.5s-1.4 6.9-4.2 9.5c-2.8-2.6-4.2-5.8-4.2-9.5S9.2 5.1 12 2.5z"/></svg></div><div class="tt"><small>REGIÓN</small><b>Global</b></div><span class="chg">Seleccionada<i><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i></span></div>
+
                 <div class="section-title">PLAYER ID (Solo números de Blood Strike)</div>
                 <div class="form-group">
-                    <input type="text" id="player-id-input-bs" class="form-control no-left-icon" placeholder="Ej. 123456789" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                    <input type="text" id="player-id-input-bs" class="form-control no-left-icon" placeholder="Escribe tu ID de jugador" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                 </div>
 
                 <div class="section-title">SELECCIONA EL MÉTODO DE PAGO</div>
@@ -570,7 +616,7 @@
 
                 <div class="section-title">PLAYER ID (Solo números de Call of Duty Mobile)</div>
                 <div class="form-group">
-                    <input type="text" id="player-id-input-cd" class="form-control no-left-icon" placeholder="Ej. 6789012345678901234" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                    <input type="text" id="player-id-input-cd" class="form-control no-left-icon" placeholder="Escribe tu ID de jugador" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                 </div>
 
                 <div class="section-title">SELECCIONA EL MÉTODO DE PAGO</div>
@@ -603,7 +649,7 @@
 
                 <div class="section-title">PLAYER ID (Solo números de Arena Breakout)</div>
                 <div class="form-group">
-                    <input type="text" id="player-id-input-ar" class="form-control no-left-icon" placeholder="Ej. 123456789" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
+                    <input type="text" id="player-id-input-ar" class="form-control no-left-icon" placeholder="Escribe tu ID de jugador" inputmode="numeric" oninput="this.value = this.value.replace(/[^0-9]/g, '')">
                 </div>
 
                 <div class="section-title">SELECCIONA EL MÉTODO DE PAGO</div>
@@ -1308,7 +1354,7 @@
 
     </div>
 
-    <script src="x/af104105.js?v=20261206b"></script>
+    <script src="x/98c920c0.js?v=20261208b"></script>
 <div id="lt-search" class="lt-ov" onclick="if(event.target===this)ltCerrarOv()"><div class="lt-ov-box">
  <div class="lt-ov-h"><div class="lt-s-in"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="lt-s-q" type="search" placeholder="Buscar juego..." autocomplete="off" oninput="ltBuscarPinta()"></div><button class="lt-ov-x" onclick="ltCerrarOv()" aria-label="Cerrar">✕</button></div>
  <div class="lt-ov-l" id="lt-s-list"></div></div></div>
@@ -1324,8 +1370,8 @@
   <button id="lt-ceo-ok" onclick="ltCeoEntrar()" style="width:100%;padding:13px;border:0;border-radius:13px;background:linear-gradient(180deg,#4d8dff,#2f6bff);color:#fff;font-weight:900;font-size:.95rem;cursor:pointer;margin-bottom:8px">Entrar</button>
   <button onclick="ltCeoCerrar()" style="width:100%;padding:11px;border:0;border-radius:13px;background:rgba(255,255,255,.08);color:inherit;font-weight:800;cursor:pointer">Cancelar</button>
  </div></div>
-<script src="x/595753e8.js?v=20261206b"></script>
+<script src="x/595753e8.js?v=20261208b"></script>
 <div id="lt-net" role="status" aria-live="polite"></div>
-<script src="x/ba37e405.js?v=20261206b"></script>
+<script src="x/c20fc8c4.js?v=20261208b"></script>
 </body>
 </html>
