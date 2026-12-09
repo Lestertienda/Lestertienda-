@@ -514,11 +514,22 @@ async function rutaUsdt(req, env, ruta, url) {
 // =====================================================================
 const G2_BASE = 'https://api.g2bulk.com';
 const G2_MARGEN = 0.15; // si el proveedor sube $1, la web sube $1.15 (se puede cambiar con la variable G2_MARGEN)
-const CAMPO_JUEGO = { freefire: 'paquetesDiamantes', blood: 'paquetesBlood', roblox: 'paquetesRoblox', codm: 'paquetesCodm', arenabreakout: 'paquetesArena' };
-const NOMBRE_A_CLAVE = { 'Free Fire': 'freefire', 'Blood Strike': 'blood', 'Roblox': 'roblox', 'Call of Duty Mobile': 'codm', 'Arena Breakout': 'arenabreakout' };
-const PATRON_JUEGO = { freefire: /free\s*fire/i, blood: /blood\s*strike/i, roblox: /roblox/i, codm: /call\s*of\s*duty|\bcodm\b/i, arenabreakout: /arena\s*breakout/i };
+const CAMPO_JUEGO = { freefire: 'paquetesDiamantes', blood: 'paquetesBlood', roblox: 'paquetesRoblox', codm: 'paquetesCodm', arenabreakout: 'paquetesArena', mobilelegends: 'paquetesMobile' };
+const NOMBRE_A_CLAVE = { 'Free Fire': 'freefire', 'Blood Strike': 'blood', 'Roblox': 'roblox', 'Call of Duty Mobile': 'codm', 'Arena Breakout': 'arenabreakout', 'Mobile Legends': 'mobilelegends' };
+const PATRON_JUEGO = { freefire: /free\s*fire/i, blood: /blood\s*strike/i, roblox: /roblox/i, codm: /call\s*of\s*duty|\bcodm\b/i, arenabreakout: /arena\s*breakout/i, mobilelegends: /mobile\s*legends|\bmlbb\b/i };
 
 const PAQ_DEFECTO = {
+  paquetesMobile: [
+    { id: 1, nombre: '59 Diamantes', diamantesNum: 59, precioUsdt: 1.2, precioSaldo: 390, textoDetalle: '59', imagen: '', ik: 0 },
+    { id: 2, nombre: '240 Diamantes', diamantesNum: 240, precioUsdt: 4.2, precioSaldo: 1365, textoDetalle: '240', imagen: '', ik: 1 },
+    { id: 3, nombre: '568 Diamantes', diamantesNum: 568, precioUsdt: 10.21, precioSaldo: 3320, textoDetalle: '568', imagen: '', ik: 2 },
+    { id: 4, nombre: '875 Diamantes', diamantesNum: 875, precioUsdt: 14.55, precioSaldo: 4730, textoDetalle: '875', imagen: '', ik: 3 },
+    { id: 5, nombre: '2010 Diamantes', diamantesNum: 2010, precioUsdt: 32, precioSaldo: 10400, textoDetalle: '2010', imagen: '', ik: 4 },
+    { id: 6, nombre: '4830 Diamantes', diamantesNum: 4830, precioUsdt: 74, precioSaldo: 24050, textoDetalle: '4830', imagen: '', ik: 5 },
+    { id: 7, nombre: 'Elite semanal', diamantesNum: 0, precioUsdt: 1.22, precioSaldo: 397, textoDetalle: 'Elite semanal', unidad: 'Paquete', imagen: '', ik: 6, extra: true, patron: 'elite.*(week|semanal)|(week|semanal).*elite' },
+    { id: 8, nombre: 'Semanal', diamantesNum: 0, precioUsdt: 2.1, precioSaldo: 683, textoDetalle: 'Semanal', unidad: 'Paquete', imagen: '', ik: 7, extra: true, patron: '^(?!.*elite).*(week|semanal)' },
+    { id: 9, nombre: 'Elite mensual', diamantesNum: 0, precioUsdt: 5.2, precioSaldo: 1690, textoDetalle: 'Elite mensual', unidad: 'Paquete', imagen: '', ik: 8, extra: true, patron: 'elite.*(month|mensual)|(month|mensual).*elite' }
+  ],
   paquetesBlood: [
                       { id: 1, nombre: '51 BC', diamantesNum: 51, precioUsdt: 0.78, precioSaldo: 200, textoDetalle: '51', imagen: '', ik: 0 },
                       { id: 2, nombre: '105 BC', diamantesNum: 105, precioUsdt: 1.2, precioSaldo: 320, textoDetalle: '105', imagen: '', ik: 1 },
@@ -608,7 +619,11 @@ async function g2Candidatos(env, clave) {
     const r = await g2(env, '/v1/games');
     if (r.status === 200 && Array.isArray(r.data.games)) g2CacheJuegos = { t: Date.now(), lista: r.data.games };
   }
-  const cand = g2CacheJuegos.lista.filter((j) => PATRON_JUEGO[clave].test(j.name || '') || PATRON_JUEGO[clave].test(j.code || ''));
+  let cand = g2CacheJuegos.lista.filter((j) => PATRON_JUEGO[clave].test(j.name || '') || PATRON_JUEGO[clave].test(j.code || ''));
+  if (clave === 'mobilelegends') { // solo la región Global del proveedor
+    const glob = cand.filter((j) => /global/i.test((j.name || '') + ' ' + (j.code || '')));
+    if (glob.length) cand = glob;
+  }
   cand.sort((x, y) => (/latam/i.test(y.name || '') ? 1 : 0) - (/latam/i.test(x.name || '') ? 1 : 0));
   return cand.slice(0, 4).map((j) => j.code);
 }
@@ -700,7 +715,8 @@ async function g2Validar(env, cuerpo) {
   const clave = String(cuerpo.juego || '');
   const id = String(cuerpo.id || '').trim();
   if (!CAMPO_JUEGO[clave] || clave === 'roblox') return { estado: 'omitido' };
-  if (!/^[0-9]{5,25}$/.test(id)) return { estado: 'invalido' };
+  if (!/^[0-9]{1,25}$/.test(id)) return { estado: 'invalido' };
+  if (clave === 'mobilelegends' && !/^[0-9]{1,12}$/.test(String(cuerpo.server || '').trim())) return { estado: 'invalido' };
   const r = await g2BuscarJugador(env, clave, id, String(cuerpo.server || ''));
   return r.estado === 'valido' ? { estado: 'valido', nombre: r.nombre } : { estado: r.estado };
 }
@@ -796,7 +812,7 @@ async function g2PedirUnico(env, origen, cuerpo, forzar) {
   const candidatos = await g2Candidatos(env, clave);
   if (clave === 'roblox' || candidatos.length === 1) code = candidatos[0];
   else {
-    const b = await g2BuscarJugador(env, clave, String(rec.idJugador), '');
+    const b = await g2BuscarJugador(env, clave, String(rec.idJugador), String(rec.server || ''));
     if (b.estado === 'invalido') return { resultado: 'manual', mensaje: 'ID de jugador no válido en G2Bulk', def: true };
     code = b.code || candidatos[0];
   }
@@ -827,6 +843,7 @@ async function g2PedirUnico(env, origen, cuerpo, forzar) {
 
   // La petición se prueba en varias formas: si G2Bulk rechaza una por formato, se prueba la siguiente (nunca crea dos órdenes)
   const jug = String(rec.idJugador);
+  const srv = String(rec.server || '').trim();
   const ruta = '/v1/games/' + encodeURIComponent(code) + '/order';
   const cb = origen + '/api/g2/webhook';
   const llaveIdem = await g2Uuid(recargaId);
@@ -837,6 +854,7 @@ async function g2PedirUnico(env, origen, cuerpo, forzar) {
     { h: {}, b: { catalogue_name: entrada.name, player_id: jug } },
     { h: {}, b: { catalogue_name: entrada.name, player_id: /^\d+$/.test(jug) ? Number(jug) : jug } },
   ];
+  if (srv) variantes.forEach((v) => { v.b.server_id = srv; }); // Mobile Legends: ID + servidor
   let r = { status: 0, data: {}, texto: '' };
   const bitacora = [];
   for (let v = 0; v < variantes.length; v++) {
@@ -1283,7 +1301,7 @@ async function rutaPase(req, env, ruta, url, ctx) {
     let jugador = '', pkgs = [];
     if (paso.pk) {
       jugador = String(c.idJugador || '').trim();
-      if (!/^[0-9]{5,25}$/.test(jugador)) return json({ mensaje: 'ID de jugador no válido' }, 400);
+      if (!/^[0-9]{1,25}$/.test(jugador)) return json({ mensaje: 'ID de jugador no válido' }, 400);
       const cfg = await leerKv(env, 'config');
       const lista = paquetesDe(cfg, 'freefire');
       for (const d of paso.pk) {
@@ -1407,7 +1425,7 @@ async function rutaG2(req, env, ruta, url, ctx) {
   if (ruta === '/api/g2/probar' && req.method === 'GET') {
     const clave = url.searchParams.get('juego') || 'freefire';
     const id = url.searchParams.get('id') || '';
-    if (!CAMPO_JUEGO[clave]) return json({ mensaje: 'juego: freefire, blood, roblox, codm o arenabreakout' }, 400);
+    if (!CAMPO_JUEGO[clave]) return json({ mensaje: 'juego: freefire, blood, roblox, codm, arenabreakout o mobilelegends' }, 400);
     const codes = await g2Candidatos(env, clave);
     const resultados = [];
     for (const code of codes) { const r = await g2(env, '/v1/games/checkPlayerId', { method: 'POST', body: { game: code, user_id: id } }); resultados.push({ code, http: r.status, respuesta: r.data }); }
@@ -1432,6 +1450,30 @@ const ADMIN_BLOQUEO_MS = 10 * 60 * 1000;    // bloqueo de 10 minutos
 
 function adminCorreo(env) { return String(env.ADMIN_EMAIL || '').toLowerCase().trim(); }
 
+// Saca del JSON las imágenes data:image (base64) y las guarda en la tabla av_img; devuelve cuántas movió
+async function offloadImgs(env, raiz, origen) {
+  const hallados = [];
+  const rec = (o, d) => {
+    if (d > 12 || !o || typeof o !== 'object') return;
+    for (const k of Object.keys(o)) {
+      const v = o[k];
+      if (typeof v === 'string') { if (v.length > 1500 && v.charCodeAt(0) === 100 && v.startsWith('data:image/')) hallados.push([o, k, v]); }
+      else rec(v, d + 1);
+    }
+  };
+  rec(raiz, 0);
+  if (!hallados.length) return 0;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS av_img (id TEXT PRIMARY KEY, tipo TEXT, data TEXT, ts INTEGER)').run();
+  let n = 0;
+  for (const [o, k, v] of hallados) {
+    const m = /^data:(image\/(?:png|jpe?g|webp|gif));base64,([A-Za-z0-9+\/=]+)$/.exec(v);
+    if (!m) continue;
+    const id = (await sha256Hex('av|' + v)).slice(0, 32);
+    await env.DB.prepare('INSERT OR IGNORE INTO av_img (id, tipo, data, ts) VALUES (?, ?, ?, ?)').bind(id, m[1], m[2], Date.now()).run();
+    o[k] = origen + '/api/av/' + id; n++;
+  }
+  return n;
+}
 async function sha256Hex(texto) {
   const buf = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(texto))));
   return Array.from(buf).map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -3093,6 +3135,18 @@ export default {
       return json({ ver: fila ? fila.v : '0' });
     }
 
+    // Fotos de perfil: se guardan aparte para que la lista de usuarios no crezca sin límite
+    if (ruta.startsWith('/api/av/') && req.method === 'GET') {
+      const id = ruta.slice(8).replace(/[^a-f0-9]/g, '').slice(0, 40);
+      try {
+        const f = await env.DB.prepare('SELECT tipo, data FROM av_img WHERE id = ?').bind(id).first();
+        if (!f) return new Response('No encontrada', { status: 404, headers: CORS });
+        const bin = atob(f.data); const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new Response(bytes, { headers: { ...CORS, 'Content-Type': f.tipo, 'Cache-Control': 'public, max-age=31536000, immutable' } });
+      } catch (e) { return new Response('No encontrada', { status: 404, headers: CORS }); }
+    }
+
     if (ruta !== '/api/state') return json({ mensaje: 'Ruta no encontrada' }, 404);
 
     if (req.method === 'GET') {
@@ -3100,6 +3154,14 @@ export default {
       const record = { usuarios: [], solicitudes: { recargas: [], depositos: [] }, config: {} };
       for (const fila of results) record[fila.k] = JSON.parse(fila.v);
       limpiarAdmin(record.usuarios, env);
+      // Una sola vez: si la config trae imágenes pesadas, las pasa a su tabla (así la tienda baja y guarda rápido)
+      try {
+        const filaCfg = results.find((f) => f.k === 'config');
+        if (filaCfg && filaCfg.v.length > 150000) {
+          const n = await offloadImgs(env, record.config, url.origin);
+          if (n > 0) await env.DB.prepare("UPDATE kv SET v = ? WHERE k = 'config' AND v = ?").bind(JSON.stringify(record.config), filaCfg.v).run();
+        }
+      } catch (e) { /* se reintenta en la próxima lectura */ }
       return json({ record });
     }
 
@@ -3126,12 +3188,17 @@ export default {
           cuerpo.usuarios = await emailFiltrarNuevos(env, cuerpo.usuarios, previoEmail);
         }
         limpiarAdmin(cuerpo.usuarios, env); // borra cualquier contraseña de admin que hubiera quedado guardada
+        // Pasa las imágenes pesadas (base64) a su propia tabla; en el usuario queda solo el enlace
+        try { await offloadImgs(env, cuerpo.usuarios, url.origin); } catch (e) { /* si falla, se queda como estaba */ }
+        try { if (cuerpo.config && typeof cuerpo.config === 'object') await offloadImgs(env, cuerpo.config, url.origin); } catch (e) { /* idem */ }
       }
+      if (!Array.isArray(cuerpo.usuarios) && cuerpo.config && typeof cuerpo.config === 'object') { try { await offloadImgs(env, cuerpo.config, url.origin); } catch (e) { /* idem */ } }
       const sentencias = CLAVES
         .filter((k) => cuerpo[k] !== undefined)
         .map((k) => env.DB.prepare('INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').bind(k, JSON.stringify(cuerpo[k])));
       sentencias.push(env.DB.prepare("INSERT INTO kv (k, v) VALUES ('ver', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v").bind(String(Date.now())));
-      if (sentencias.length) await env.DB.batch(sentencias);
+      try { if (sentencias.length) await env.DB.batch(sentencias); }
+      catch (e) { return json({ mensaje: 'No se pudo guardar: ' + String(e && e.message ? e.message : e).slice(0, 160) }, 500); }
       try { await revProcesar(env); } catch (e) { /* se repite en el cron */ }
       return json({ ok: true });
     }
