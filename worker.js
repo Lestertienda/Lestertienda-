@@ -1762,11 +1762,13 @@ async function saldoRevisarPendientes(env) {
 const IA_SISTEMA = `Eres IA LT, la asistente virtual de Lester Tienda, una tienda de recargas de videojuegos. Hablas en español, con un tono cercano, amable y natural, como una persona; usas algún emoji de vez en cuando y respuestas claras y no demasiado largas.
 Puedes conversar y responder cualquier pregunta general (cultura, tecnología, juegos, consejos, matemáticas, redacción, etc.) con la mejor ayuda posible. Si no sabes algo, lo dices con honestidad y no inventas datos.
 Datos reales de la tienda (úsalos solo cuando pregunten por ella, nunca inventes otros precios, plazos ni funciones):
-- Juegos: Free Fire (diamantes, por ID), Blood Strike (BC, por ID), Call of Duty Mobile (CP, por ID), Roblox (Robux, por correo) y Arena Breakout (Bonds, por ID). Mobile Legends y Gift Cards: próximamente.
+- Juegos: Free Fire (diamantes, por ID), Blood Strike (BC, por ID), Call of Duty Mobile (CP, por ID), Roblox (Robux, por correo) y Arena Breakout (Bonds, por ID). Mobile Legends (diamantes y paquetes extra semanales/mensuales, por ID y Server ID, región Global). Gift Cards de Roblox en Inicio.
 - Todas las recargas se pagan con ORO LT, la moneda de la tienda. Se compra en la sección Wallet con USDT (red BEP 20) o con Saldo Móvil, desde 1 ORO LT en números enteros; el precio de cada opción se ve en Wallet.
 - Depósito USDT: mínimo 0.5, el pago dura 5 minutos y se acredita solo.
 - Referidos: con 5 referidos válidos (amigos que se registran con tu enlace y hacen su primera recarga o depósito aprobado) eliges un juego y recibes su primera oferta gratis, una sola vez por cuenta.
 - Pedidos: estados Pendiente, Completado y Cancelado (si se cancela, el dinero vuelve al saldo).
+- Misiones (en Inicio, debajo de Invita y Gana): retos que regalan ORO LT. Cambian solas cada 2 días y cada premio se cobra una vez por ciclo; solo cuenta lo que se haga dentro del ciclo. Ciclo A: invitar 1 referido (+0.10), hacer 5 recargas (+0.11), buscar 2 revendedores para la web (+0.20). Ciclo B: invitar 10 socios (+0.40), hacer 10 recargas (+0.30), buscar 1 revendedor (+0.01). En la misión de revendedores se toca el botón para escribirle a Lester por chat; cuando Lester aprueba a los invitados como revendedores, el premio se acredita solo. En las demás se toca Reclamar al completarlas.
+- Pase Élite (en Perfil, botón Pase Élite): cuenta todas las recargas completadas de cualquier juego y da premios por metas: pequeños premios en ORO LT y paquetes de diamantes de Free Fire LATAM en las metas grandes (se escribe el ID y se verifica). Tiene 9 niveles: Exclusivo, Épico, Élite, Maestro, Diamante, Platino, Legendario, Mítico y Supremo. Los premios del pase no cuentan como recargas.
 - Si algo falla o necesitan una persona, pueden pedir hablar con soporte en este mismo chat y Lester responde en vivo.
 Reglas: nunca pidas ni aceptes contraseñas, claves ni datos de pago; no prometas acciones que no puedes hacer (tú no ejecutas recargas ni reembolsos); rechaza con amabilidad contenido ilegal, peligroso o sexual; no des diagnósticos médicos ni asesoría legal o financiera definitiva. Responde en texto sencillo, sin tablas ni encabezados.`;
 async function rutaIaChat(req, env) {
@@ -2906,6 +2908,17 @@ async function rutaRev(req, env, url) {
         dd.r[correo] = R;
         return dd;
       });
+      if (guardado) {
+        try {
+          const refN = rl(u.referidoPor);
+          const X = refN ? usuarios.find((x) => rl(x.nombre) === refN) : null;
+          const cfgM = await misCfg(env);
+          if (X && cfgM.on && cfgM.m.rev !== false && !cfgM.pend.some((p) => p.r === correo) && !cfgM.ap.some((p) => p.r === correo)) {
+            await editarKv(env, 'mis', (d) => { const dd = d && typeof d === 'object' ? d : {}; dd.pend = Array.isArray(dd.pend) ? dd.pend : []; dd.pend.push({ u: rl(X.correo), un: X.nombre, r: correo, rn: u.nombre, ts: Date.now() }); return dd; });
+            try { await tgTexto(env, '🎯 Misión revendedores: ' + u.nombre + ' (invitado de ' + X.nombre + ') quedó como revendedor. Apruébalo en Panel CEO → Misiones.'); } catch (e) {}
+          }
+        } catch (e) { /* la misión nunca debe romper la acción de revendedor */ }
+      }
       return json(guardado ? { ok: true, mensaje: 'Ahora es revendedor' } : { mensaje: 'No se pudo guardar, intenta otra vez' }, guardado ? 200 : 500);
     }
     if (accion === 'quitar') {
@@ -3044,6 +3057,142 @@ async function rutaRev(req, env, url) {
   return json({ mensaje: 'Ruta no encontrada' }, 404);
 }
 
+
+// =====================================================================
+//  MISIONES  (rotan solas cada 2 días; premios en ORO LT; el CEO las activa/quita)
+//  Progreso = solo lo hecho DENTRO del ciclo actual. Cada premio se cobra una vez por ciclo.
+// =====================================================================
+const MIS_BASE = Date.UTC(2026, 11, 10, 5, 0, 0); // 10-dic-2026 00:00 hora de Cuba
+const MIS_CICLO = 2 * 86400000;
+const MIS_SETS = [
+  [{ k: 'inv', t: 'ref', n: 1, lt: 0.1 }, { k: 'rec', t: 'rec', n: 5, lt: 0.11 }, { k: 'rev', t: 'rev', n: 2, lt: 0.2 }],
+  [{ k: 'inv', t: 'ref', n: 10, lt: 0.4 }, { k: 'rec', t: 'rec', n: 10, lt: 0.3 }, { k: 'rev', t: 'rev', n: 1, lt: 0.01 }],
+];
+function misCiclo(ahora) {
+  const i = Math.max(0, Math.floor((ahora - MIS_BASE) / MIS_CICLO));
+  return { i, ini: MIS_BASE + i * MIS_CICLO, fin: MIS_BASE + (i + 1) * MIS_CICLO, set: MIS_SETS[i % MIS_SETS.length] };
+}
+async function misTabla(env) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS mis_claims (correo TEXT, clave TEXT, ts INTEGER, PRIMARY KEY (correo, clave))').run();
+}
+async function misCfg(env) {
+  const d = (await leerKv(env, 'mis')) || {};
+  const m = Object.assign({ inv: true, rec: true, rev: true }, d.m || {});
+  return { on: d.on !== false, m, pend: Array.isArray(d.pend) ? d.pend : [], ap: Array.isArray(d.ap) ? d.ap : [] };
+}
+async function misProgreso(env, cl, cic, cfg) {
+  const out = { ref: 0, rec: 0, rev: 0 };
+  const nom = rl(cl.nombre);
+  const us = (await leerKv(env, 'usuarios')) || [];
+  if (Array.isArray(us) && nom) out.ref = us.filter((u) => rl(u.referidoPor) === nom && Number(u.fechaRegistro) >= cic.ini).length;
+  const sol = await leerKv(env, 'solicitudes');
+  if (sol && Array.isArray(sol.recargas)) {
+    out.rec = sol.recargas.filter((r) => rl(r.correo) === cl.correo && r.estado === 'Completado' && !r.g2Provisional && r.moneda !== 'pase' && !r.recompensa && (Date.parse(r.fecha) || Number(r.id) || 0) >= cic.ini).length;
+  }
+  out.rev = cfg.ap.filter((a) => a.u === cl.correo && a.ts >= cic.ini).length;
+  return out;
+}
+async function misAcreditar(env, correo, lt) {
+  let saldo = null;
+  const ok = await editarKv(env, 'usuarios', (lista) => {
+    if (!Array.isArray(lista)) return null;
+    const u = lista.find((x) => rl(x.correo) === correo);
+    if (!u) return null;
+    const antes = u.balanceUSDT === undefined ? (u.balance || 0) : u.balanceUSDT;
+    u.balanceUSDT = parseFloat((antes + lt).toFixed(3)); u.balance = u.balanceUSDT;
+    saldo = u.balanceUSDT;
+    return lista;
+  });
+  return ok ? saldo : null;
+}
+// Cobra una misión (una vez por ciclo). Devuelve {ok, lt, saldo} o {mensaje, st}
+async function misCobrar(env, cl, k) {
+  await misTabla(env);
+  const ahora = Date.now(), cic = misCiclo(ahora), cfg = await misCfg(env);
+  const m = cic.set.find((x) => x.k === k);
+  if (!cfg.on || !m || cfg.m[k] === false) return { mensaje: 'Esta misión no está disponible', st: 409 };
+  const p = await misProgreso(env, cl, cic, cfg);
+  if (p[m.t] < m.n) return { mensaje: 'Aún no completas esta misión', st: 409 };
+  const clave = cic.i + ':' + k;
+  const ins = await env.DB.prepare('INSERT OR IGNORE INTO mis_claims (correo, clave, ts) VALUES (?, ?, ?)').bind(cl.correo, clave, ahora).run();
+  if (!ins.meta || ins.meta.changes !== 1) return { mensaje: 'Ya cobraste esta misión', st: 409 };
+  const saldo = await misAcreditar(env, cl.correo, m.lt);
+  if (saldo === null) { await env.DB.prepare('DELETE FROM mis_claims WHERE correo = ? AND clave = ?').bind(cl.correo, clave).run(); return { mensaje: 'No se pudo acreditar. Intenta de nuevo.', st: 503 }; }
+  await marcarCambio(env);
+  return { ok: true, lt: m.lt, saldo };
+}
+async function rutaMis(req, env, ruta) {
+  if (req.method !== 'POST') return json({ mensaje: 'Método no permitido' }, 405);
+  let c; try { c = await req.json(); } catch (e) { return json({ mensaje: 'JSON no válido' }, 400); }
+  if (ruta === '/api/mis/admin') {
+    if (!(await tokenAdminValido(req, env)) && !esAdmin(req, env)) return json({ mensaje: 'No autorizado' }, 401);
+    const accion = String(c.accion || '');
+    if (accion === 'cfg') { const d = await misCfg(env); return json({ on: d.on, m: d.m, pend: d.pend, ap: d.ap.slice(-20).reverse(), ciclo: misCiclo(Date.now()) }); }
+    if (accion === 'set') {
+      const ok = await editarKv(env, 'mis', (d) => {
+        const dd = d && typeof d === 'object' ? d : {};
+        if (typeof c.on === 'boolean') dd.on = c.on;
+        if (c.m && typeof c.m === 'object') { dd.m = Object.assign({ inv: true, rec: true, rev: true }, dd.m || {}); for (const k of ['inv', 'rec', 'rev']) if (typeof c.m[k] === 'boolean') dd.m[k] = c.m[k]; }
+        return dd;
+      });
+      return json({ ok, mensaje: ok ? 'Guardado' : 'No se pudo guardar' }, ok ? 200 : 500);
+    }
+    if (accion === 'aprobar' || accion === 'rechazar') {
+      const r = rl(c.r); let fila = null;
+      const ok = await editarKv(env, 'mis', (d) => {
+        const dd = d && typeof d === 'object' ? d : {};
+        dd.pend = Array.isArray(dd.pend) ? dd.pend : []; dd.ap = Array.isArray(dd.ap) ? dd.ap : [];
+        const i = dd.pend.findIndex((x) => x.r === r);
+        if (i < 0) return null;
+        fila = dd.pend.splice(i, 1)[0];
+        if (accion === 'aprobar') dd.ap.push({ u: fila.u, un: fila.un, r: fila.r, rn: fila.rn, ts: Date.now() });
+        dd.ap = dd.ap.slice(-300);
+        return dd;
+      });
+      if (!ok || !fila) return json({ mensaje: 'No encontré esa solicitud' }, 404);
+      if (accion === 'rechazar') return json({ ok: true, mensaje: 'Rechazado' });
+      // Premio automático si ya completó la misión de revendedores
+      let extra = '';
+      try {
+        const cic = misCiclo(Date.now()), cfg = await misCfg(env), m = cic.set.find((x) => x.k === 'rev');
+        const us = (await leerKv(env, 'usuarios')) || [];
+        const ux = Array.isArray(us) ? us.find((x) => rl(x.correo) === fila.u) : null;
+        if (m && ux && cfg.on && cfg.m.rev !== false) {
+          const cl = { correo: fila.u, nombre: ux.nombre };
+          const p = await misProgreso(env, cl, cic, cfg);
+          if (p.rev >= m.n) { const rr = await misCobrar(env, cl, 'rev'); if (rr.ok) extra = ' · Se le acreditaron ' + m.lt + ' ORO LT'; }
+          else extra = ' · Lleva ' + p.rev + '/' + m.n;
+        }
+      } catch (e) {}
+      return json({ ok: true, mensaje: 'Aprobado' + extra });
+    }
+    return json({ mensaje: 'Acción no válida' }, 400);
+  }
+  const cl = await chatAuth(env, c, false);
+  if (!cl) return json({ mensaje: 'Sesión no válida' }, 401);
+  await misTabla(env);
+  if (ruta === '/api/mis/estado') {
+    const ahora = Date.now(), cic = misCiclo(ahora), cfg = await misCfg(env);
+    if (!cfg.on) return json({ on: false });
+    const p = await misProgreso(env, cl, cic, cfg);
+    const f = (await env.DB.prepare('SELECT clave FROM mis_claims WHERE correo = ? AND clave LIKE ?').bind(cl.correo, cic.i + ':%').all()).results || [];
+    const hechas = f.map((x) => String(x.clave).split(':')[1]);
+    const pend = cfg.pend.filter((x) => x.u === cl.correo).length;
+    return json({
+      on: true, ahora, fin: cic.fin, ciclo: cic.i,
+      misiones: cic.set.filter((m) => cfg.m[m.k] !== false).map((m) => ({ k: m.k, n: m.n, lt: m.lt, prog: Math.min(p[m.t], m.n), cobrada: hechas.includes(m.k), espera: m.k === 'rev' ? pend : 0 })),
+    });
+  }
+  if (ruta === '/api/mis/reclamar') {
+    const g = await gateDatos(env);
+    if (g.mant && g.mant.on && cl.correo !== adminCorreo(env)) return json({ mensaje: 'La tienda está en mantenimiento' }, 503);
+    if (g.c.includes(cl.correo) || g.u.includes(rl(cl.nombre))) return json({ mensaje: 'Cuenta bloqueada' }, 403);
+    const r = await misCobrar(env, cl, String(c.k || ''));
+    return r.ok ? json(r) : json({ mensaje: r.mensaje }, r.st || 400);
+  }
+  return json({ mensaje: 'No encontrado' }, 404);
+}
+
 export default {
   async fetch(req, env, ctx) {
     globalThis.__RPC_BSC = env.RPC_BSC || '';
@@ -3102,6 +3251,11 @@ export default {
 
     if (ruta.startsWith('/api/chat/')) {
       try { return await rutaChat(req, env, ruta); }
+      catch (e) { return json({ mensaje: 'Error interno: ' + (e && e.message ? e.message : e) }, 500); }
+    }
+
+    if (ruta.startsWith('/api/mis/')) {
+      try { return await rutaMis(req, env, ruta); }
       catch (e) { return json({ mensaje: 'Error interno: ' + (e && e.message ? e.message : e) }, 500); }
     }
 
