@@ -64,6 +64,9 @@ function json(objeto, estado = 200) {
   });
 }
 
+// Cuba usa IP compartidas (muchos clientes salen por la misma IP): nunca se bloquea ni se limita por IP a quien entra desde Cuba.
+function esCuba(req) { try { return !!(req.cf && req.cf.country === 'CU'); } catch (e) { return false; } }
+
 function direccionDe(env) { return String(env.DIRECCION_USDT || DIRECCION_POR_DEFECTO).trim(); }
 function relleno(dir) { return '0x' + '0'.repeat(24) + dir.toLowerCase().replace(/^0x/, ''); }
 
@@ -2289,7 +2292,7 @@ async function rutaEmail(req, env, ruta) {
 
     const ip = req.headers.get('CF-Connecting-IP') || 'x';
     const nIp = await env.DB.prepare('SELECT COUNT(*) AS n FROM email_ip WHERE ip = ? AND ts > ?').bind(ip, ahora - 3600000).first();
-    if (nIp && nIp.n >= EMAIL_MAX_IP_HORA) return json({ mensaje: 'Demasiados intentos desde tu conexión. Espera un rato.' }, 429);
+    if (nIp && nIp.n >= (esCuba(req) ? 300 : EMAIL_MAX_IP_HORA)) return json({ mensaje: 'Demasiados intentos desde tu conexión. Espera un rato.' }, 429);
 
     const fila = await env.DB.prepare('SELECT * FROM email_codigos WHERE correo = ?').bind(correo).first();
     let envios = 0, ventana = ahora;
@@ -2391,7 +2394,7 @@ async function rutaGate(req, env, url) {
     const g = await gateDatos(env);
     const c = String(url.searchParams.get('c') || '').toLowerCase().trim().slice(0, 120);
     const n = String(url.searchParams.get('n') || '').toLowerCase().trim().slice(0, 60);
-    const ipBloqueada = !esStaff && !!ip && g.ip.some((x) => x.ip === ip);
+    const ipBloqueada = !esStaff && !esCuba(req) && !!ip && g.ip.some((x) => x.ip === ip);
     const bloqueado = !esStaff && c !== adminCorreo(env) && (c || n) ? (g.c.includes(c) || (!!n && g.u.includes(n))) : false;
     if (c && ip && !ipBloqueada) { try { await registrarIp(env, c, ip); } catch (e) {} }
     return json({ ipBloqueada, bloqueado, mant: g.mant });
@@ -3207,7 +3210,7 @@ export default {
     const ruta = url.pathname;
 
     // IP bloqueada (bloqueo masivo): desde un navegador no entra a nada, salvo el pase del admin
-    if (origenPeticion && ruta !== '/api/gate' && ruta !== '/api/gate/admin') {
+    if (origenPeticion && ruta !== '/api/gate' && ruta !== '/api/gate/admin' && !esCuba(req)) {
       try {
         const ipq = req.headers.get('CF-Connecting-IP') || '';
         if (ipq) {
