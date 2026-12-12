@@ -135,14 +135,15 @@ async function acreditar(env, orden, txid, recibidoUnidades) {
 
   const monto = Math.round(Number(recibidoUnidades / (10n ** 12n)) / 10000) / 100; // a 2 decimales
   const correo = orden.correo.toLowerCase().trim();
-  const prLT = await preciosLT(env);
+  const prBase = await preciosLT(env);
+  const prLT = await precioParaCorreo(env, correo);
 
   // Si la orden era "agregar crédito" de un revendedor, el dinero va a su crédito ORO LT (no a su saldo)
   let drev = null;
   try { drev = await leerKv(env, 'rev'); } catch (e) { drev = null; }
   if (drev && drev.ord && drev.ord[orden.id]) {
     let okRev = false;
-    try { okRev = await revAcreditarOrden(env, orden, parseFloat((monto / prLT.usdt).toFixed(2)), txid); } catch (e) { okRev = false; }
+    try { okRev = await revAcreditarOrden(env, orden, parseFloat((monto / prBase.usdt).toFixed(2)), txid); } catch (e) { okRev = false; }
     if (!okRev) { await env.DB.prepare("UPDATE pagos_usdt SET estado = 'error_credito' WHERE id = ?").bind(orden.id).run(); return false; }
     try { await marcarCambio(env); } catch (e) {}
     return true;
@@ -674,7 +675,23 @@ function emparejar(env, clave, pkg, catalogo) {
 async function preciosLT(env) {
   const p = (await leerKv(env, 'precios_lt')) || {};
   const n = (v, d) => (Number(v) > 0 ? Number(v) : d);
-  return { usdt: n(p.usdt, 1), saldo: n(p.saldo, 325), cup: n(p.cup, 0) };
+  const base = { usdt: n(p.usdt, 1), saldo: n(p.saldo, 325), cup: n(p.cup, 0) };
+  // Precio aparte solo para los Revendedores Pro (si el CEO lo puso)
+  const q = p.pro && typeof p.pro === 'object' ? p.pro : null;
+  base.pro = q && (Number(q.usdt) > 0 || Number(q.saldo) > 0) ? { usdt: n(q.usdt, base.usdt), saldo: n(q.saldo, base.saldo) } : null;
+  return base;
+}
+// Precio del ORO LT para un usuario: si es Revendedor Pro y hay precio Pro, usa ese; si no, el normal
+async function precioParaCorreo(env, correo) {
+  const pr = await preciosLT(env);
+  if (!pr.pro) return pr;
+  try {
+    const lista = await leerKv(env, 'usuarios');
+    const k = String(correo || '').toLowerCase().trim();
+    const u = Array.isArray(lista) ? lista.find((x) => String(x.correo || '').toLowerCase().trim() === k) : null;
+    if (u && u.proPrecios && u.proPrecios.on) return Object.assign({}, pr, { usdt: pr.pro.usdt, saldo: pr.pro.saldo });
+  } catch (e) {}
+  return pr;
 }
 
 async function leerKv(env, k) {
@@ -1264,10 +1281,21 @@ async function paseConteo(env, correo) {
   }
   return n;
 }
+async function authUsr(req, env, c) {
+  const cl = await chatAuth(env, c, false); if (cl) return cl;
+  try {
+    if (String(c.correo || '').toLowerCase().trim() === adminCorreo(env) && await tokenAdminValido(req, env)) {
+      const lista = await leerKv(env, 'usuarios');
+      const u = Array.isArray(lista) ? lista.find(x => rl(x.correo) === adminCorreo(env)) : null;
+      if (u) return { correo: adminCorreo(env), nombre: String(u.nombre || 'Admin').slice(0, 40) };
+    }
+  } catch (e) {}
+  return null;
+}
 async function rutaPase(req, env, ruta, url, ctx) {
   if (req.method !== 'POST') return json({ mensaje: 'Método no permitido' }, 405);
   let c; try { c = await req.json(); } catch (e) { return json({ mensaje: 'JSON no válido' }, 400); }
-  const cl = await chatAuth(env, c, false);
+  const cl = await authUsr(req, env, c);
   if (!cl) return json({ mensaje: 'Sesión no válida' }, 401);
   await paseTabla(env);
   const filas = (await env.DB.prepare('SELECT paso, estado, ts, rec FROM pase_claims WHERE correo = ?').bind(cl.correo).all()).results || [];
@@ -1875,7 +1903,7 @@ async function saldoAprobar(env, orden, sms) {
   }
   const correo = String(orden.correo).toLowerCase().trim();
   const monto = aMonto(orden.monto);
-  const prLT = await preciosLT(env);
+  const prLT = await precioParaCorreo(env, correo);
   const lt = Math.round((monto / prLT.saldo) * 100) / 100; // 250 de saldo = 0.77 ORO LT
   const ok = await editarKv(env, 'usuarios', (lista) => {
     if (!Array.isArray(lista)) return null;
@@ -2088,7 +2116,7 @@ async function rutaSaldo(req, env, ruta, url) {
     if (!tel) return json({ mensaje: 'Escribe tu número de celular (8 dígitos, empieza con 5).' }, 400);
     if (!(monto >= SALDO_MIN) || monto > SALDO_MAX) return json({ mensaje: 'Escribe un monto válido.' }, 400);
     // El saldo se usa para comprar ORO LT: el monto debe dar al menos 0.01 ORO LT (si no, se aprobaría sin acreditar nada)
-    const prMin = await preciosLT(env);
+    const prMin = await precioParaCorreo(env, correo);
     if (Math.round((monto / prMin.saldo) * 100) / 100 < 0.01) return json({ mensaje: 'Ese monto es muy pequeño para comprar ORO LT. Escribe un monto mayor.' }, 400);
     const fu = await env.DB.prepare("SELECT v FROM kv WHERE k = 'usuarios'").first();
     const lista = fu ? JSON.parse(fu.v) : [];
@@ -3171,7 +3199,7 @@ async function rutaMis(req, env, ruta) {
     }
     return json({ mensaje: 'Acción no válida' }, 400);
   }
-  const cl = await chatAuth(env, c, false);
+  const cl = await authUsr(req, env, c);
   if (!cl) return json({ mensaje: 'Sesión no válida' }, 401);
   await misTabla(env);
   if (ruta === '/api/mis/estado') {
@@ -3238,7 +3266,10 @@ export default {
         if (!(await tokenAdminValido(req, env))) return json({ mensaje: 'No autorizado' }, 401);
         let c; try { c = await req.json(); } catch (e) { return json({ mensaje: 'JSON no válido' }, 400); }
         const act = await preciosLT(env); const n = (v, d) => (Number(v) > 0 ? Number(v) : d);
-        await guardarKv(env, 'precios_lt', { usdt: n(c.usdt, act.usdt), saldo: n(c.saldo, act.saldo), cup: n(c.cup, act.cup) });
+        let pro = act.pro;
+        if (c.pro === null) pro = null;
+        else if (c.pro && typeof c.pro === 'object') pro = { usdt: n(c.pro.usdt, (act.pro || act).usdt), saldo: n(c.pro.saldo, (act.pro || act).saldo) };
+        await guardarKv(env, 'precios_lt', { usdt: n(c.usdt, act.usdt), saldo: n(c.saldo, act.saldo), cup: n(c.cup, act.cup), pro });
         return json({ ok: true, precios: await preciosLT(env) });
       }
     }
