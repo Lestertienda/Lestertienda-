@@ -11,7 +11,7 @@ var c=document.createElement('style');c.textContent=
 ':root:not([data-theme="light"]) .op2-res,:root:not([data-theme="light"]) .op2-card{background:linear-gradient(180deg,#1b2540,#131b30);border-color:rgba(110,160,255,.24)}'+
 ':root:not([data-theme="light"]) .op2-fil button:not(.on){background:#19223a;border-color:rgba(110,160,255,.24)}'+
 /* animaciones apagadas: terminan al instante, así nada queda oculto */
-'html.lt-quieto *,html.lt-quieto *::before,html.lt-quieto *::after{animation-duration:.001s!important;animation-delay:0s!important;animation-iteration-count:1!important;transition-duration:.001s!important;transition-delay:0s!important;scroll-behavior:auto!important}'+
+'html.lt-quieto *,html.lt-quieto *::before,html.lt-quieto *::after,:root.lt-quieto:not(#a):not(#b):not(#c):not(#d):not(#e) *,:root.lt-quieto:not(#a):not(#b):not(#c):not(#d):not(#e) *::before,:root.lt-quieto:not(#a):not(#b):not(#c):not(#d):not(#e) *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}'+
 '#sub-apariencia.ap-on>.sub-card{display:none!important}'+
 '#ap-pro{display:flex;flex-direction:column;gap:14px;width:100%}'+
 '.ap-box{background:linear-gradient(180deg,#1b2540,#131b30);border:1px solid rgba(110,160,255,.24);border-radius:20px;padding:15px;color:#eef3ff}'+
