@@ -7,12 +7,14 @@ function user(){return typeof usuarioActual!=='undefined'&&usuarioActual?usuario
 /* ---------- 1. Carga: un brillo de esquina a esquina, solo de vez en cuando ---------- */
 var css=document.createElement('style');
 css.textContent=
-'.lt-brillo{position:fixed;inset:0;z-index:99990;pointer-events:none;overflow:hidden;background:rgba(2,6,18,.35);animation:ltVelo 1s ease forwards}'+
-'.lt-brillo i{position:absolute;inset:-50%;background:linear-gradient(135deg,transparent 42%,rgba(255,255,255,.13) 50%,transparent 58%);animation:ltPasa 1s ease-in-out forwards}'+
-'@keyframes ltPasa{from{transform:translate(-55%,-55%)}to{transform:translate(55%,55%)}}'+
-'@keyframes ltVelo{0%,70%{opacity:1}100%{opacity:0}}'+
-':root[data-theme="light"] .lt-brillo{background:rgba(255,255,255,.35)}'+
-':root[data-theme="light"] .lt-brillo i{background:linear-gradient(135deg,transparent 42%,rgba(47,107,255,.13) 50%,transparent 58%)}'+
+'.lt-esq{position:fixed;inset:0;z-index:99999995;overflow:hidden;background:#0b0d11;padding:14px 16px;box-sizing:border-box;transition:opacity .22s ease;--b:#15171c;--l:#23262e}'+
+'.lt-esq.fuera{opacity:0;pointer-events:none}'+
+'.lt-esq i{display:block;border-radius:12px;background:linear-gradient(100deg,var(--b) 30%,var(--l) 50%,var(--b) 70%) 0 0/300% 100%;background-attachment:fixed;animation:ltOla 1.25s linear infinite}'+
+'@keyframes ltOla{from{background-position:100% 0}to{background-position:-50% 0}}'+
+'.lt-esq .f{display:flex;align-items:center;gap:10px}.lt-esq .c{width:36px;height:36px;border-radius:50%;flex:0 0 auto}'+
+'.lt-esq .lista{margin-top:12px;border-radius:18px;border:1px solid rgba(255,255,255,.05);padding:0 14px}.lt-esq .lista .f{padding:15px 0;border-bottom:1px solid rgba(255,255,255,.04)}'+
+'.lt-esq .nav{position:absolute;left:14px;right:14px;bottom:14px;height:66px;border-radius:22px;border:1px solid rgba(255,255,255,.05);background:#0f1115;display:flex;justify-content:space-around;align-items:center}'+
+':root[data-theme="light"] .lt-esq{background:#f2f5fb;--b:#e3e8f2;--l:#f8faff}:root[data-theme="light"] .lt-esq .nav{background:#fff;border-color:#e3e8f2}:root[data-theme="light"] .lt-esq .lista,:root[data-theme="light"] .lt-esq .lista .f{border-color:#e3e8f2}'+
 '#lt-todas{display:block;margin:0 12px 6px;padding:9px;border-radius:12px;border:1px solid rgba(110,170,255,.5);background:rgba(30,80,200,.2);color:#bcd6ff;font:800 .78rem system-ui,sans-serif}'+
 ':root[data-theme="light"] #lt-todas{background:#fff;color:#1d4fb8}'+
 '.lt-lista h5{margin:10px 0 6px;font-size:.72rem;opacity:.7;text-transform:uppercase}'+
@@ -20,11 +22,27 @@ css.textContent=
 ':root[data-theme="light"] .lt-lista button{background:#fff;color:#0b1a3a}'+
 '#lt-confirm,#notification-toast{z-index:100000000!important}'+
 'html body #lt-confirm.on:not(#a):not(#b):not(#c):not(#d):not(#e),html body #lt-confirm.on:not(#a):not(#b):not(#c):not(#d):not(#e) *,html body #notification-toast.show:not(#a):not(#b):not(#c):not(#d):not(#e){visibility:visible!important;pointer-events:auto!important}'+
+'.lt-emb #seccion-roblox>.back-row,.lt-emb #seccion-roblox>.gm-banner{display:none!important}'+
+'html body #rb-regov{z-index:100000000!important}html body #rb-regov:not(#a):not(#b):not(#c):not(#d):not(#e),html body #rb-regov:not(#a):not(#b):not(#c):not(#d):not(#e) *{visibility:visible!important;pointer-events:auto!important}'+
 '.lt-emb>.vista-sec{flex-direction:column;width:100%;box-sizing:border-box;padding:10px;border-radius:16px;border:1px solid rgba(110,170,255,.4);background:var(--bg-main,#070d1c)}';
 document.head.appendChild(css);
 var ultima=0;
-function brillo(){var n=Date.now();if(n-ultima<60000)return;ultima=n;var d=document.createElement('div');d.className='lt-brillo';d.innerHTML='<i></i>';document.body.appendChild(d);setTimeout(function(){d.remove()},1050)}
-new MutationObserver(function(L){L.forEach(function(m){var e=m.target;if(e.classList&&e.classList.contains('lt-sk')){e.classList.remove('lt-sk');brillo()}})}).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['class']});
+function duracion(){var c=navigator.connection||{},t=c.effectiveType||'';if(navigator.onLine===false||/2g/.test(t))return 3000;if(t==='3g'||c.rtt>800)return 1900;if(c.rtt>400||(c.downlink&&c.downlink<1.5))return 1400;return 900}
+function I(st){return'<i style="'+st+'"></i>'}
+function brillo(){var n=Date.now();if(document.documentElement.classList.contains('lt-quieto')||n-ultima<1500||document.querySelector('.lt-esq,#lt-ia.open')||!user())return;ultima=n;
+ var d=document.createElement('div');d.className='lt-esq';var fila='<div class="f">'+'<i class="c"></i><div style="flex:1">'+I('height:11px;width:55%;margin-bottom:8px')+I('height:9px;width:32%')+'</div>'+I('height:11px;width:44px')+'</div>';
+ d.innerHTML='<div class="f" style="height:48px">'+I('height:26px;width:112px;margin-right:auto')+'<i class="c"></i><i class="c"></i><i class="c"></i></div>'+
+ '<div class="f" style="margin-top:20px"><div style="flex:1">'+I('height:18px;width:46%;margin-bottom:12px')+I('height:10px;width:66%')+'</div>'+I('height:70px;width:82px')+'</div>'+
+ I('height:128px;margin-top:18px;border-radius:18px')+
+ '<div class="f" style="margin-top:14px">'+I('height:62px;flex:1')+I('height:62px;flex:1')+I('height:62px;flex:1')+I('height:62px;flex:1')+'</div>'+
+ I('height:12px;width:38%;margin-top:22px')+'<div class="lista">'+fila+fila+fila+fila+fila+'</div>'+
+ '<div class="nav"><i class="c"></i><i class="c"></i><i class="c"></i><i class="c"></i></div>';
+ document.body.appendChild(d);setTimeout(function(){d.classList.add('fuera');setTimeout(function(){d.remove()},240)},duracion())}
+new MutationObserver(function(L){L.forEach(function(m){var e=m.target;if(e.classList&&e.classList.contains('lt-sk'))e.classList.remove('lt-sk')})}).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['class']});
+/* sale al cambiar de sección */
+var seccion='';
+var mvC=window.mostrarVista;
+window.mostrarVista=function(id){var r=mvC.apply(this,arguments);try{if(id!==seccion&&!/comprobante|detalle/.test(id)){var primera=!seccion;seccion=id;if(!primera||id!=='seccion-inicio')brillo()}}catch(x){}return r};
 
 /* ---------- utilidades del chat ---------- */
 function hh(){var d=new Date();return d.getHours()+':'+String(d.getMinutes()).padStart(2,'0')}
@@ -38,12 +56,13 @@ function esc2(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){retur
 var IDS=['seccion-wallet','seccion-wallet-usdt','seccion-wallet-saldo'],emb=null,volver='seccion-inicio';
 function visible(){var s=[].filter.call(document.querySelectorAll('.vista-sec'),function(e){return e.style.display!=='none'&&IDS.indexOf(e.id)<0});return s[0]?s[0].id:'seccion-inicio'}
 function soltar(){if(!emb)return;var e=emb;emb=null;e.nodos.forEach(function(n){n.el.style.display='none';n.marca.parentNode.insertBefore(n.el,n.marca);n.marca.remove()});e.msg.remove();var ia=$('lt-ia');ia&&ia.classList.remove('lt-rw-low')}
-function meter(b){
- soltar();volver=visible();
+function meter(b,ids,abrir){
+ ids=ids||['seccion-wallet','seccion-wallet-usdt','seccion-wallet-saldo'];
+ soltar();IDS=ids;volver=visible();
  var msg=bot(b,'<div class="lt-emb"></div>',true),host=msg.querySelector('.lt-emb'),nodos=[];
  IDS.forEach(function(id){var el=$(id);if(!el)return;var marca=document.createComment(id);el.parentNode.insertBefore(marca,el);host.appendChild(el);nodos.push({el:el,marca:marca})});
  emb={msg:msg,nodos:nodos};
- window.mostrarVista('seccion-wallet');
+ if(abrir)abrir();else window.mostrarVista('seccion-wallet');
  setTimeout(function(){msg.scrollIntoView({block:'start',behavior:'smooth'})},150);
 }
 var mv=window.mostrarVista;
@@ -96,7 +115,10 @@ function porque(a,v,b,orig){
  return true}
 
 /* ---------- 4. Gift cards ---------- */
-function gift(b){luego(b,function(){bot(b,'Así será comprar una <b>Gift Card</b> 🎁<br><b>1.</b> En Inicio toca la pestaña <b>Gift Cards</b>.<br><b>2.</b> Elige la tarjeta y el valor.<br><b>3.</b> Paga con tu ORO LT.<br><br>Por ahora las Gift Cards están en <b>Próximamente</b>, así que todavía no se pueden comprar. Mientras, puedes ir preparando tu ORO LT o recargar Roblox aquí mismo:<div class="btns" style="margin-top:8px"><button type="button" data-a="juego" data-g="roblox">Recargar Roblox</button><button type="button" data-lt="oro">Comprar ORO LT</button></div>')})}
+function gift(b){
+ if(!user()){luego(b,function(){bot(b,'Para comprar una Gift Card primero inicia sesión en tu cuenta 🙂')});return}
+ luego(b,function(){bot(b,'Así se compra una <b>Gift Card de Roblox</b>, y puedes hacerlo aquí mismo 👇<br><b>1.</b> Elige la <b>región</b> de la tarjeta.<br><b>2.</b> Elige el <b>paquete</b>.<br><b>3.</b> Toca el botón de comprar: se paga con tu ORO LT.<br><b>4.</b> Copia tu código y canjéalo en roblox.com/redeem. Queda guardado en «Mis tarjetas».');
+  if(typeof window.abrirRoblox==='function')meter(b,['seccion-roblox'],function(){window.abrirRoblox()})})}
 
 /* ---------- 5. Todas las preguntas ---------- */
 var Q=[['Comprar y pagar',['¿Cómo comprar ORO LT?','¿Qué es ORO LT?','¿Cómo deposito con USDT?','¿Cómo deposito con Saldo Móvil?','Pagué y no llegó']],
@@ -126,7 +148,7 @@ window.ltIaExtra=function(v,b){
  try{
   if(depNum(String(v).toLowerCase(),b))return true;
   if(porque(a,v,b,antes))return true;
-  if(/gift ?card|giftcard|tarjetas? de regalo/.test(a)){gift(b);return true}
+  if(/\bg(i|ui)(f|ft|e|et) ?-?(car|kar)d?s?\b|tarjetas? (de )?(regalo|roblox)/.test(a)){gift(b);return true}
   if(!/no (me )?(llego|acredit)|estado|pendiente|mis? deposito|recargar con/.test(a)&&(/(compr|adquir|consig|recarg|cargar|meter|obten)\w*.*(\boro\b|saldo|wallet|billetera)/.test(a)||/como (compro|comprar) oro|^(comprar )?oro lt$|como (deposito|depositar|hago un deposito)|^depositar( usdt| saldo( movil)?)?$/.test(a))){comprarOro(b);return true}
   if(antes&&antes(v,b))return true;
   if(!TIENDA.test(a)&&!SALUDO.test(a)){libre(v,b);return true}

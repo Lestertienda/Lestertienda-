@@ -26,7 +26,14 @@ var c=document.createElement('style');c.textContent=
 '.ap-fila{display:flex;align-items:center;gap:12px}.ap-fila span{flex:1}.ap-fila b{display:block;font-size:.95rem}.ap-fila small{display:block;font-size:.72rem;color:#93a5c8;margin-top:2px}'+
 '.ap-sw{flex:0 0 54px;width:54px;height:32px;border-radius:99px;border:0;padding:3px;background:#39435e;cursor:pointer}.ap-sw i{display:block;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.35);transition:transform .22s}.ap-sw.on{background:#2fc85f}.ap-sw.on i{transform:translateX(22px)}'+
 ':root[data-theme="light"] .ap-box{background:#fff;color:#0b1a3a;border-color:#cfdcf3}:root[data-theme="light"] .ap-op{background:#f4f7fd;border-color:#d5dff2}:root[data-theme="light"] .ap-op.on{background:#e6efff;border-color:#3f8bff}:root[data-theme="light"] .ap-sw:not(.on){background:#c7d0e2}';
-c.textContent+=':root[data-theme="light"]:not(#x):not(#y):not(#z):not(#w) body header.navbar .nav-logo-wide{content:url("x/logo-lt.png?v=1")!important;filter:none!important;opacity:1!important}';
+c.textContent+=':root[data-theme="light"]:not(#x):not(#y):not(#z):not(#w) body header.navbar .nav-logo-wide{content:url("x/logo-claro-v2.png?v=1")!important;filter:none!important;opacity:1!important}';
+c.textContent+=':root[data-theme="light"]:not(#x):not(#y):not(#z):not(#w) body img.nx-wmk{content:url("x/logo-claro-v2.png?v=1")!important;filter:none!important;opacity:1!important;mix-blend-mode:normal!important}';
+/* paneles en modo claro: solo azul y blanco, sin las lucecitas que corrían */
+var P=':root[data-theme="light"]:not(#x):not(#y):not(#z):not(#w) body ';
+c.textContent+=P+'header.navbar,'+P+'.bottom-nav{background:linear-gradient(180deg,#fff,#f4f8ff) padding-box,conic-gradient(from var(--lt-a,0deg),#c9dbfb 0,#2f6bff 12%,#fff 19%,#c9dbfb 30%,#c9dbfb 50%,#2f6bff 62%,#fff 69%,#c9dbfb 80%,#c9dbfb 100%) border-box!important;box-shadow:0 8px 22px rgba(30,80,180,.18)!important}'+
+P+'header.navbar i:not([class]),'+P+'.bottom-nav i:not([class]),'+P+'header.navbar::before,'+P+'header.navbar::after,'+P+'.bottom-nav::after{display:none!important}';
+/* fondo del modo claro: normal, o el de Navidad si está activada */
+c.textContent+=':root[data-theme="light"]:not(#x):not(#y)::before{background-image:url("x/bg-claro-v2.webp?v=1")!important}html.lt-xmas[data-theme="light"]:not(#x):not(#y):not(#z)::before{background-image:url("x/bg-claro-navidad.webp?v=1")!important}';
 document.head.appendChild(c);
 function tema(){return R.getAttribute('data-theme')==='light'?'light':'dark'}
 function pinta(){
@@ -45,4 +52,6 @@ document.addEventListener('click',function(e){
  pinta()});
 var a=window.abrirSub;window.abrirSub=function(id){var r=a.apply(this,arguments);if(id==='sub-apariencia')pinta();return r};
 pinta();
+/* al copiar no sale el aviso verde: queda el del teléfono */
+var mn=window.mostrarNotificacion;if(mn)window.mostrarNotificacion=function(t){if(/copiad[oa]( al portapapeles)?\s*[.!✓✔]*\s*$/i.test(String(t||'')))return;return mn.apply(this,arguments)};
 })();
