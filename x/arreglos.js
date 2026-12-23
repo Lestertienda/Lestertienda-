@@ -30,8 +30,8 @@ c.textContent=
 ':root[data-theme="light"]'+A+' :has(>#stat-total-depositado-saldo)>:not(#stat-total-depositado-saldo):not(img):not(svg){color:#53638a!important;-webkit-text-fill-color:#53638a!important}'+
 ':root[data-theme="light"]'+A+' .up-tk .up-usr b,:root[data-theme="light"]'+A+' .up-tk .up-tot b{color:#fff!important;-webkit-text-fill-color:#fff!important}'+
 /* tarjeta EN VIVO: hexágonos */
-':root:not([data-theme="light"])'+A+' .live-history-card{isolation:isolate}'+
-':root:not([data-theme="light"])'+A+' .live-history-card>.lt-hx{position:absolute;right:-10px;top:0;width:75%;height:100%;opacity:.6;z-index:1;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'56\' height=\'100\' viewBox=\'0 0 56 100\'%3E%3Cg fill=\'none\' stroke=\'%2362a0ff\' stroke-opacity=\'.32\' stroke-width=\'1\'%3E%3Cpath d=\'M28 66L0 50V16L28 0l28 16v34L28 66zM28 66v34M0 50l-28 16M56 50l28 16\'/%3E%3C/g%3E%3C/svg%3E");-webkit-mask-image:linear-gradient(90deg,transparent,#000 65%);mask-image:linear-gradient(90deg,transparent,#000 65%)}'+
+':root:not([data-theme="light"])'+A+' .live-history-card,:root:not([data-theme="light"])'+A+' .invite-banner{isolation:isolate}'+
+':root:not([data-theme="light"])'+A+' .live-history-card>.lt-hx,:root:not([data-theme="light"])'+A+' .invite-banner>.lt-hx{position:absolute;right:-10px;top:0;width:75%;height:100%;opacity:.6;z-index:1;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'56\' height=\'100\' viewBox=\'0 0 56 100\'%3E%3Cg fill=\'none\' stroke=\'%2362a0ff\' stroke-opacity=\'.32\' stroke-width=\'1\'%3E%3Cpath d=\'M28 66L0 50V16L28 0l28 16v34L28 66zM28 66v34M0 50l-28 16M56 50l28 16\'/%3E%3C/g%3E%3C/svg%3E");-webkit-mask-image:linear-gradient(90deg,transparent,#000 65%);mask-image:linear-gradient(90deg,transparent,#000 65%)}'+
 /* fluidez: el fondo fijo en su propia capa */
 'html::before{will-change:transform;transform:translateZ(0);backface-visibility:hidden}'+
 '.bottom-nav,header.navbar{transform:translateZ(0);backface-visibility:hidden}';
@@ -45,4 +45,4 @@ document.addEventListener('click',function(){setTimeout(marca,700)},true);
 
 (function(){function t(){try{var b=document.querySelector('#lw-back .bk-t');if(b&&b.textContent!=='Comprar ORO LT'){b.textContent='Comprar ORO LT';var a=b.closest('button');if(a)a.setAttribute('aria-label','Volver · Comprar ORO LT')}}catch(e){}}setInterval(t,800);t()})();
 
-(function(){function f(){try{var c=document.querySelector('.live-history-card');if(c&&!c.querySelector(':scope>.lt-hx')){var i=document.createElement('i');i.className='lt-hx';c.insertBefore(i,c.firstChild)}}catch(e){}}f();setInterval(f,1500)})();
+(function(){function f(){try{document.querySelectorAll('.live-history-card,.invite-banner').forEach(function(c){if(!c.querySelector(':scope>.lt-hx')){var i=document.createElement('i');i.className='lt-hx';c.insertBefore(i,c.firstChild)}})}catch(e){}}f();setInterval(f,1500)})();
