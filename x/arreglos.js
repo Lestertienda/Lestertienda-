@@ -102,3 +102,12 @@ function f(){try{var s=document.getElementById('seccion-perfil');if(!s||!s.offse
   if(!p){p=document.createElement('span');var a=r.querySelector('.mr-arrow');r.insertBefore(p,a)}
   var h='<i></i>'+x[1],cl='lt-pill '+x[0];if(p.className!==cl)p.className=cl;if(p.innerHTML!==h)p.innerHTML=h})}catch(e){}}
 setInterval(f,1500);setTimeout(f,1200)})();
+
+/* v16: Pase Elite hexagonos al lado + Navidad sin franja gris en pedidos */
+(function(){var A=':not(#a):not(#b):not(#c):not(#d)';
+var hx="url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100' viewBox='0 0 56 100'%3E%3Cg fill='none' stroke='%2362a0ff' stroke-opacity='.34' stroke-width='1'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34L28 66zM28 66v34M0 50l-28 16M56 50l28 16'/%3E%3C/g%3E%3C/svg%3E\")";
+var c=document.createElement('style');c.id='lt-pase-hx';c.textContent=
+'#lt-pase'+A+'::before{content:"";position:absolute;z-index:-1;right:0;top:0;width:68%;height:62%;pointer-events:none;background:'+hx+';opacity:.75;-webkit-mask-image:linear-gradient(270deg,#000 15%,transparent 95%),linear-gradient(180deg,#000 55%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(270deg,#000 15%,transparent 95%),linear-gradient(180deg,#000 55%,transparent);mask-composite:intersect}'+
+'#lt-pase'+A+' .pz-rail{background-image:linear-gradient(rgba(0,0,0,0) 55%,rgba(60,110,255,.1))!important}'+
+'html.lt-xmas'+A+' .order-card-pro::after,html.lt-xmas'+A+' .live-history-card::after{display:none!important;background:none!important}';
+document.head.appendChild(c)})();
