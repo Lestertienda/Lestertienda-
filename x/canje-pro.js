@@ -6,7 +6,7 @@ function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){retur
 function U(){try{return usuarioActual}catch(e){return null}}
 function cab(){try{return cabecerasApi()}catch(e){return{'Content-Type':'application/json'}}}
 function post(r,x,adm){x=x||{};if(!adm){var u=U();if(!u)return Promise.reject();x.correo=u.correo;x.pass=u.pass}
- return fetch(BASE+r,{method:'POST',headers:adm?cab():{'Content-Type':'application/json'},body:JSON.stringify(x)}).then(function(a){return a.json().catch(function(){return{}}).then(function(j){j._st=a.status;return j})})}
+ return fetch(BASE+r,{method:'POST',headers:cab(),body:JSON.stringify(x)}).then(function(a){return a.json().catch(function(){return{}}).then(function(j){j._st=a.status;return j})})}
 function av(t,k){try{aviso(t,k||'',2600)}catch(e){try{mostrarNotificacion(t)}catch(x){}}}
 function fm(n){n=Number(n)||0;return n.toFixed(2)}
 var HX="url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100' viewBox='0 0 56 100'%3E%3Cg fill='none' stroke='%2362a0ff' stroke-opacity='.34' stroke-width='1'%3E%3Cpath d='M28 66L0 50V16L28 0l28 16v34L28 66zM28 66v34M0 50l-28 16M56 50l28 16'/%3E%3C/g%3E%3C/svg%3E\")";
@@ -135,24 +135,49 @@ window.addEventListener('popstate',cierra);
 /* ===== CEO: generar códigos ===== */
 function cardHtml(cod,lt){return '<div class="cjc-card" data-c="'+esc(cod)+'" data-l="'+esc(lt)+'"><span class="cjc-p">'+GIFT+'CÓDIGO DE PREMIO</span><div class="cjc-t">Tu premio</div><div class="cjc-s"><b>'+fm(lt)+' ORO LT</b> directo a tu wallet.</div><div class="cjc-code"><small>Tu código</small><b>'+esc(cod)+'</b></div><div class="cjc-n">'+BOLT+'<span>Solo el primero que lo canjee se lo lleva</span></div><div class="cjc-n g">'+LOCK+'<span>Nunca te pediremos contraseña, códigos ni pagos por mensaje.</span></div><div class="cjc-b"><button data-a="cp">Copiar código</button><button class="m" data-a="img">Compartir imagen</button></div></div>'}
 function wrap(ctx,t,x,y,w,lh){var p=String(t).split(' '),l='',yy=y;p.forEach(function(s){var q=l?l+' '+s:s;if(ctx.measureText(q).width>w&&l){ctx.fillText(l,x,yy);l=s;yy+=lh}else l=q});ctx.fillText(l,x,yy);return yy}
-function hexBg(ctx,W,H){ctx.save();ctx.strokeStyle='rgba(98,160,255,.30)';ctx.lineWidth=2;var r=46,hh=r*Math.sqrt(3);for(var row=-1;row<14;row++)for(var col=0;col<9;col++){var cx=W-col*r*3+(row%2?r*1.5:0)-20,cy=row*hh/2*1;if(cx<W*.25||cy>H*.42)continue;var a=Math.max(0,Math.min(1,(cx-W*.25)/(W*.6)))*Math.max(0,1-cy/(H*.42));ctx.globalAlpha=a;ctx.beginPath();for(var i=0;i<6;i++){var an=Math.PI/3*i+Math.PI/6;ctx.lineTo(cx+r*Math.cos(an),cy+r*Math.sin(an))}ctx.closePath();ctx.stroke()}ctx.restore()}
-function imagen(cod,lt){return new Promise(function(ok){var W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;var x=cv.getContext('2d');
- var g=x.createRadialGradient(W/2,0,0,W/2,0,H*.9);g.addColorStop(0,'#1a3a78');g.addColorStop(.5,'#0b1430');g.addColorStop(1,'#060a16');x.fillStyle=g;x.fillRect(0,0,W,H);hexBg(x,W,H);
- var F='"Barlow Condensed",Arial Narrow,Arial,sans-serif';
- x.fillStyle='rgba(255,190,60,.14)';rr(x,70,110,420,64,32);x.fill();x.strokeStyle='rgba(255,190,60,.5)';x.lineWidth=2;x.stroke();
- x.fillStyle='#ffd36b';x.font='800 30px '+F;x.textBaseline='middle';x.fillText('🎁  CÓDIGO DE PREMIO',100,143);
- x.fillStyle='#fff';x.textBaseline='alphabetic';x.font='800 150px '+F;x.fillText('TU PREMIO',70,360);
- x.font='700 64px Arial,sans-serif';x.fillStyle='#bcd0f3';x.fillText('',70,450);
- x.fillStyle='#a9bbdb';x.font='500 44px Arial,sans-serif';x.fillText('Recibe',70,470);var w1=x.measureText('Recibe ').width;x.fillStyle='#fff';x.font='800 44px Arial,sans-serif';x.fillText(fm(lt)+' ORO LT',70+w1,470);var w2=x.measureText(fm(lt)+' ORO LT ').width;x.fillStyle='#a9bbdb';x.font='500 44px Arial,sans-serif';x.fillText('en tu wallet.',70+w1+w2,470);
- x.fillStyle='rgba(5,9,22,.7)';rr(x,70,540,940,330,34);x.fill();x.setLineDash([14,12]);x.strokeStyle='rgba(110,160,255,.5)';x.lineWidth=3;x.stroke();x.setLineDash([]);
- x.fillStyle='#8fa6cf';x.font='500 40px Arial,sans-serif';x.textAlign='center';x.fillText('Tu código',W/2,620);
- var fs=104;x.font='700 '+fs+'px "Courier New",Menlo,monospace';while(x.measureText(cod).width>880&&fs>40){fs-=4;x.font='700 '+fs+'px "Courier New",Menlo,monospace'}x.fillStyle='#fff';x.fillText(cod,W/2,770);
- x.textAlign='left';x.fillStyle='#ffd36b';x.font='800 48px Arial,sans-serif';x.fillText('⚡ Solo el primero',70,970);var w3=x.measureText('⚡ Solo el primero ').width;x.fillStyle='#fff';x.fillText('que lo canjee se lo lleva',70+w3,970);
- x.fillStyle='#bcd0f3';x.font='500 42px Arial,sans-serif';x.fillText('Canjéalo en la app:',70,1050);
- x.fillStyle='#2f6bff';rr(x,70,1080,640,84,22);x.fill();x.fillStyle='#fff';x.font='800 44px Arial,sans-serif';x.fillText('Wallet  ›  Canjear',100,1138);
- x.fillStyle='#8fa6cf';x.font='500 34px Arial,sans-serif';x.fillText('🔒 Nunca te pediremos contraseña,',70,1260);x.fillText('códigos ni pagos por mensaje.',108,1304);
- x.fillStyle='#fff';x.font='800 54px '+F;x.textAlign='right';x.fillText('LESTER TIENDA',W-70,1290);
- cv.toBlob(function(b){ok(b)},'image/png')})}
+function hexBg(ctx,W,H){ctx.save();ctx.strokeStyle='rgba(98,160,255,.32)';ctx.lineWidth=2;var r=50,hh=r*Math.sqrt(3);for(var row=-1;row<16;row++)for(var col=0;col<10;col++){var cx=W-col*r*3+(row%2?r*1.5:0)-10,cy=row*hh/2;if(cx<W*.3||cy>H*.5)continue;var a=Math.max(0,Math.min(1,(cx-W*.3)/(W*.6)))*Math.max(0,1-cy/(H*.5));ctx.globalAlpha=a;ctx.beginPath();for(var i=0;i<6;i++){var an=Math.PI/3*i+Math.PI/6;ctx.lineTo(cx+r*Math.cos(an),cy+r*Math.sin(an))}ctx.closePath();ctx.stroke()}ctx.restore()}
+function espaciado(x,t,cx,y,sp){var w=0,i;for(i=0;i<t.length;i++)w+=x.measureText(t[i]).width+sp;w-=sp;var px=cx-w/2;x.textAlign='left';for(i=0;i<t.length;i++){x.fillText(t[i],px,y);px+=x.measureText(t[i]).width+sp}return w}
+function fitPx(x,t,w,px,fam,max){x.font=w+' '+px+'px '+fam;while(x.measureText(t).width>max&&px>14){px-=2;x.font=w+' '+px+'px '+fam}return px}
+function logoImg(){return new Promise(function(ok){try{var im=new Image();im.onload=function(){ok(im)};im.onerror=function(){ok(null)};im.src=new URL('x/logo-header.webp?v=1',document.baseURI).href}catch(e){ok(null)}})}
+function monedaImg(){return new Promise(function(ok){try{var e=document.createElement('i');e.className='lt-coin';e.style.cssText='position:fixed;left:-300px;top:0;width:200px;height:200px';document.body.appendChild(e);var bg=getComputedStyle(e).backgroundImage;e.remove();var m=/url\(["']?(.*?)["']?\)/.exec(bg);if(!m)return ok(null);var im=new Image();im.onload=function(){ok(im)};im.onerror=function(){ok(null)};im.src=m[1]}catch(x){ok(null)}})}
+function imagen(cod,lt){var F='"Barlow Condensed","Arial Narrow",Arial,sans-serif';
+ var pf=[];try{pf=[document.fonts.load('800 100px "Barlow Condensed"'),document.fonts.load('700 100px "Barlow Condensed"')]}catch(e){}
+ return Promise.all([Promise.all(pf).catch(function(){}),monedaImg(),logoImg()]).then(function(r){var coin=r[1],logo=r[2];return new Promise(function(ok){
+ var W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;var x=cv.getContext('2d');
+ var g=x.createRadialGradient(W*.7,0,0,W*.7,0,H*1.05);g.addColorStop(0,'#1d4290');g.addColorStop(.45,'#0c1636');g.addColorStop(1,'#050813');x.fillStyle=g;x.fillRect(0,0,W,H);
+ var g2=x.createRadialGradient(W*.2,H,0,W*.2,H,600);g2.addColorStop(0,'rgba(47,107,255,.28)');g2.addColorStop(1,'rgba(47,107,255,0)');x.fillStyle=g2;x.fillRect(0,0,W,H);
+ hexBg(x,W,H);
+ /* moneda */
+ if(coin){var cx=W-190,cy=215,rd=118;var gl=x.createRadialGradient(cx,cy,10,cx,cy,rd*2);gl.addColorStop(0,'rgba(70,150,255,.6)');gl.addColorStop(1,'rgba(70,150,255,0)');x.fillStyle=gl;x.fillRect(cx-rd*2,cy-rd*2,rd*4,rd*4);x.save();x.shadowColor='rgba(40,110,255,.8)';x.shadowBlur=40;x.drawImage(coin,cx-rd,cy-rd,rd*2,rd*2);x.restore();x.strokeStyle='rgba(110,170,255,.35)';x.lineWidth=3;x.beginPath();x.ellipse(cx,cy+rd+26,rd*1.05,26,0,0,Math.PI*2);x.stroke()}
+ /* pastilla */
+ x.fillStyle='rgba(255,190,60,.14)';rr(x,72,96,430,70,35);x.fill();x.strokeStyle='rgba(255,190,60,.55)';x.lineWidth=2;x.stroke();
+ x.save();x.translate(100,111);x.scale(1.7,1.7);x.strokeStyle='#ffd36b';x.lineWidth=1.7;x.lineCap='round';x.lineJoin='round';x.stroke(new Path2D('M3 8h18v4H3zM12 8v13M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8M7.5 8a2.5 2.5 0 1 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 1 1 0 5'));x.restore();
+ x.fillStyle='#ffd36b';x.textBaseline='middle';x.textAlign='left';fitPx(x,'CÓDIGO DE PREMIO',800,34,F,320);x.fillText('CÓDIGO DE PREMIO',160,132);
+ /* titulo */
+ x.textBaseline='alphabetic';x.fillStyle='#fff';fitPx(x,'TU PREMIO',800,190,F,640);x.fillText('TU PREMIO',68,372);
+ var k=1,pr=function(){return[['Recibe ','500 '+Math.round(46*k)+'px Arial,sans-serif','#a9bbdb'],[fm(lt)+' ','800 '+Math.round(72*k)+'px '+F,'#8fc0ff'],['ORO LT ','800 '+Math.round(50*k)+'px '+F,'#8fc0ff'],['directo a tu wallet','500 '+Math.round(46*k)+'px Arial,sans-serif','#a9bbdb']]};
+ var tot=function(){var t=0;pr().forEach(function(q){x.font=q[1];t+=x.measureText(q[0]).width});return t};while(tot()>940&&k>.4)k-=.04;
+ var px0=72;pr().forEach(function(q){x.font=q[1];x.fillStyle=q[2];x.fillText(q[0],px0,458);px0+=x.measureText(q[0]).width});
+ /* tarjeta del codigo */
+ var cx0=64,cy0=520,cw=952,ch=370;
+ x.save();x.shadowColor='rgba(47,107,255,.45)';x.shadowBlur=50;var gc=x.createLinearGradient(0,cy0,0,cy0+ch);gc.addColorStop(0,'#14204a');gc.addColorStop(1,'#0a1129');x.fillStyle=gc;rr(x,cx0,cy0,cw,ch,44);x.fill();x.restore();
+ var gb=x.createLinearGradient(cx0,cy0,cx0+cw,cy0+ch);gb.addColorStop(0,'rgba(120,180,255,.85)');gb.addColorStop(.5,'rgba(70,120,255,.25)');gb.addColorStop(1,'rgba(120,180,255,.7)');x.strokeStyle=gb;x.lineWidth=3;rr(x,cx0,cy0,cw,ch,44);x.stroke();
+ x.setLineDash([16,12]);x.strokeStyle='rgba(120,170,255,.38)';x.lineWidth=2.5;rr(x,cx0+26,cy0+26,cw-52,ch-52,30);x.stroke();x.setLineDash([]);
+ x.fillStyle='#8fa6cf';x.font='700 38px '+F;espaciado(x,'TU CÓDIGO',W/2,cy0+92,9);
+ var fs=170,sp=10;x.font='800 '+fs+'px '+F;var wd=function(){var w=0;for(var i=0;i<cod.length;i++)w+=x.measureText(cod[i]).width+sp;return w-sp};while(wd()>cw-120&&fs>60){fs-=4;sp=Math.max(4,sp-.4);x.font='800 '+fs+'px '+F}
+ x.save();x.shadowColor='rgba(90,160,255,.7)';x.shadowBlur=28;x.fillStyle='#fff';espaciado(x,cod,W/2,cy0+245,sp);x.restore();
+ x.fillStyle='#6f84ad';x.font='600 32px Arial,sans-serif';x.textAlign='center';x.fillText('Cópialo y pégalo en Canjear',W/2,cy0+322);
+ /* info */
+ x.textAlign='left';x.fillStyle='#ffd36b';x.beginPath();x.moveTo(88,960);x.lineTo(70,992);x.lineTo(86,992);x.lineTo(78,1024);x.lineTo(104,984);x.lineTo(88,984);x.closePath();x.fill();
+ var sp2=fitPx(x,'Solo el primero que lo canjee se lo lleva',800,50,'Arial,sans-serif',860);x.fillText('Solo el primero',122,1006);var w4=x.measureText('Solo el primero ').width;x.fillStyle='#fff';x.fillText('que lo canjee se lo lleva',122+w4,1006);
+ x.fillStyle='#c5d3ee';x.font='500 42px Arial,sans-serif';x.fillText('Canjéalo en la app:',72,1092);
+ var gbtn=x.createLinearGradient(0,1120,0,1204);gbtn.addColorStop(0,'#4a93ff');gbtn.addColorStop(1,'#2159de');x.fillStyle=gbtn;x.save();x.shadowColor='rgba(47,107,255,.6)';x.shadowBlur=26;rr(x,72,1120,520,88,26);x.fill();x.restore();
+ x.fillStyle='#fff';x.font='800 46px Arial,sans-serif';x.fillText('Wallet  ›  Canjear',112,1178);
+ /* pie */
+ x.fillStyle='#8fa6cf';fitPx(x,'Nunca te pediremos contraseña,',500,30,'Arial,sans-serif',520);x.fillText('Nunca te pediremos contraseña,',72,1288);x.fillText('códigos ni pagos por mensaje.',72,1326);
+ if(logo&&logo.naturalWidth){var lwid=430,lh=lwid*logo.naturalHeight/logo.naturalWidth;x.save();x.shadowColor='rgba(60,130,255,.55)';x.shadowBlur=24;x.drawImage(logo,W-68-lwid,1334-lh,lwid,lh);x.restore()}
+ else{x.textAlign='right';x.fillStyle='#fff';fitPx(x,'LESTER TIENDA',800,64,F,380);x.fillText('LESTER TIENDA',W-68,1300)}
+ cv.toBlob(function(b){ok(b)},'image/png')})})}
 function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
 function copia(t){try{navigator.clipboard.writeText(t).then(function(){av('Copiado','ok')}).catch(function(){fb(t)})}catch(e){fb(t)}}
 function fb(t){var a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();try{document.execCommand('copy');av('Copiado','ok')}catch(e){}a.remove()}

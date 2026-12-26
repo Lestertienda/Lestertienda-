@@ -1229,41 +1229,41 @@ async function esAdminG2(req, env, url) {
 //  Todo se decide AQUÍ: umbrales, premios y conteo. El teléfono solo pide.
 // =====================================================================
 const PASE_PASOS = [
-  { k: 'p01', req: 5, lt: 0.02 },
+  { k: 'p01', req: 20, lt: 0.02 },
   { k: 'p02', req: 10, lt: 0.1, nv: 1 },
-  { k: 'p03', req: 15, lt: 0.01 },
-  { k: 'p04', req: 20, pk: [110], nv: 2 },
-  { k: 'p05', req: 30, lt: 0.02 },
-  { k: 'p06', req: 35, lt: 0.02 },
-  { k: 'p07', req: 40, lt: 0.025 },
-  { k: 'p08', req: 50, pk: [110, 110], nv: 3 },
-  { k: 'p09', req: 60, lt: 0.03 },
-  { k: 'p10', req: 70, lt: 0.03 },
-  { k: 'p11', req: 110, lt: 0.04 },
-  { k: 'p12', req: 150, lt: 0.03 },
-  { k: 'p13', req: 200, lt: 0.1 },
-  { k: 'p14', req: 250, lt: 0.1 },
-  { k: 'p15', req: 350, lt: 0.1 },
-  { k: 'p16', req: 450, lt: 0.2 },
-  { k: 'p17', req: 510, lt: 0.2 },
-  { k: 'p18', req: 650, pk: [341], nv: 4 },
-  { k: 'p19', req: 700, lt: 0.4 },
-  { k: 'p20', req: 800, lt: 0.4 },
-  { k: 'p21', req: 1000, lt: 0.4 },
-  { k: 'p22', req: 3500, lt: 0.2 },
-  { k: 'p23', req: 4500, pk: [572], nv: 5 },
-  { k: 'p24', req: 5000, lt: 0.35 },
-  { k: 'p25', req: 6000, lt: 0.4 },
-  { k: 'p26', req: 6500, lt: 0.5 },
-  { k: 'p27', req: 7500, pk: [1166], nv: 6 },
-  { k: 'p28', req: 8000, lt: 0.55 },
-  { k: 'p29', req: 8500, lt: 0.6 },
-  { k: 'p30', req: 10000, pk: [2398], nv: 7 },
-  { k: 'p31', req: 15000, lt: 0.65 },
-  { k: 'p32', req: 30000, pk: [2398, 2398], nv: 8 },
-  { k: 'p33', req: 33000, lt: 0.7 },
-  { k: 'p34', req: 40000, lt: 0.75 },
-  { k: 'p35', req: 55000, pk: [6160], nv: 9 },
+  { k: 'p03', req: 30, lt: 0.01 },
+  { k: 'p04', req: 35, pk: [110], nv: 2 },
+  { k: 'p05', req: 45, lt: 0.02 },
+  { k: 'p06', req: 50, lt: 0.02 },
+  { k: 'p07', req: 55, lt: 0.025 },
+  { k: 'p08', req: 65, pk: [110, 110], nv: 3 },
+  { k: 'p09', req: 75, lt: 0.03 },
+  { k: 'p10', req: 85, lt: 0.03 },
+  { k: 'p11', req: 125, lt: 0.04 },
+  { k: 'p12', req: 165, lt: 0.03 },
+  { k: 'p13', req: 215, lt: 0.1 },
+  { k: 'p14', req: 265, lt: 0.1 },
+  { k: 'p15', req: 365, lt: 0.1 },
+  { k: 'p16', req: 465, lt: 0.2 },
+  { k: 'p17', req: 525, lt: 0.2 },
+  { k: 'p18', req: 665, pk: [341], nv: 4 },
+  { k: 'p19', req: 715, lt: 0.4 },
+  { k: 'p20', req: 815, lt: 0.4 },
+  { k: 'p21', req: 1015, lt: 0.4 },
+  { k: 'p22', req: 3515, lt: 0.2 },
+  { k: 'p23', req: 4515, pk: [572], nv: 5 },
+  { k: 'p24', req: 5015, lt: 0.35 },
+  { k: 'p25', req: 6015, lt: 0.4 },
+  { k: 'p26', req: 6515, lt: 0.5 },
+  { k: 'p27', req: 7515, pk: [1166], nv: 6 },
+  { k: 'p28', req: 8015, lt: 0.55 },
+  { k: 'p29', req: 8515, lt: 0.6 },
+  { k: 'p30', req: 10015, pk: [2398], nv: 7 },
+  { k: 'p31', req: 15015, lt: 0.65 },
+  { k: 'p32', req: 30015, pk: [2398, 2398], nv: 8 },
+  { k: 'p33', req: 33015, lt: 0.7 },
+  { k: 'p34', req: 40015, lt: 0.75 },
+  { k: 'p35', req: 55015, pk: [6160], nv: 9 },
 ];
 async function paseTabla(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS pase_claims (correo TEXT, paso TEXT, estado TEXT, ts INTEGER, rec TEXT, PRIMARY KEY (correo, paso))').run();
@@ -1272,11 +1272,23 @@ async function paseTabla(env) {
 async function paseConteo(env, correo) {
   const sol = await leerKv(env, 'solicitudes');
   if (!sol || !Array.isArray(sol.recargas)) return 0;
+  // nombre del usuario (por si alguna recarga vieja solo guardó el nombre)
+  let nombre = '';
+  try {
+    const lista = await leerKv(env, 'usuarios');
+    const u = Array.isArray(lista) ? lista.find((x) => rl(x.correo) === correo) : null;
+    nombre = u ? String(u.nombre || '').toLowerCase().trim() : '';
+  } catch (e) {}
+  const OK = /^(completad[oa]|entregad[oa]|aprobad[oa])$/i;
   let n = 0;
   for (const r of sol.recargas) {
-    if (String(r.correo || '').toLowerCase().trim() !== correo) continue;
+    const rc = String(r.correo || '').toLowerCase().trim();
+    const mio = rc ? rc === correo : (nombre && String(r.usuario || '').toLowerCase().trim() === nombre);
+    if (!mio) continue;
     if (r.moneda === 'pase' || r.recompensa) continue; // los premios del pase no cuentan
-    if (r.estado !== 'Completado' || r.g2Provisional) continue;
+    if (!OK.test(String(r.estado || '').trim())) continue;
+    // "provisional" = esperando confirmación del proveedor; si lleva más de 6 h ya cuenta
+    if (r.g2Provisional) { const t = Date.parse(r.fecha || ''); if (!(t && Date.now() - t > 6 * 3600 * 1000)) continue; }
     n++;
   }
   return n;
@@ -1292,6 +1304,100 @@ async function authUsr(req, env, c) {
   } catch (e) {}
   return null;
 }
+// ===== Códigos de canje (ORO LT) =====
+async function canjeTabla(env) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS canje_codigos (codigo TEXT PRIMARY KEY, lt REAL, estado TEXT, creado INTEGER, usado_por TEXT, usado_ts INTEGER)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS canje_fallos (correo TEXT, ts INTEGER)').run();
+}
+function canjeNormal(t) { return String(t || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 40); }
+function canjeNuevo() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ123456789';
+  const b = new Uint8Array(13); crypto.getRandomValues(b);
+  let r = 'LT'; for (let i = 0; i < 13; i++) r += A[b[i] % A.length];
+  return r;
+}
+async function rutaCanje(req, env, ruta) {
+  if (req.method !== 'POST') return json({ mensaje: 'Método no permitido' }, 405);
+  let c; try { c = await req.json(); } catch (e) { return json({ mensaje: 'JSON no válido' }, 400); }
+  await canjeTabla(env);
+  const ahora = Date.now();
+
+  // ---------- CEO ----------
+  if (ruta === '/api/canje/admin') {
+    if (!(await tokenAdminValido(req, env)) && !esAdmin(req, env)) return json({ mensaje: 'No autorizado' }, 401);
+    const accion = String(c.accion || '');
+    if (accion === 'generar') {
+      const lt = Math.round(Number(c.lt) * 100) / 100;
+      const n = Math.floor(Number(c.cantidad) || 1);
+      if (!(lt >= 0.01) || !isFinite(lt) || lt > 1e9) return json({ mensaje: 'La cantidad mínima es 0.01 ORO LT' }, 400);
+      if (n < 1 || n > 100) return json({ mensaje: 'Puedes crear de 1 a 100 códigos a la vez' }, 400);
+      const creados = [];
+      for (let i = 0; i < n; i++) {
+        for (let t = 0; t < 6; t++) {
+          const cod = canjeNuevo();
+          const r = await env.DB.prepare("INSERT OR IGNORE INTO canje_codigos (codigo, lt, estado, creado) VALUES (?, ?, 'activo', ?)").bind(cod, lt, ahora).run();
+          if (r.meta && r.meta.changes === 1) { creados.push(cod); break; }
+        }
+      }
+      return json({ ok: true, lt, codigos: creados });
+    }
+    if (accion === 'listar') {
+      const f = (await env.DB.prepare('SELECT * FROM canje_codigos ORDER BY creado DESC LIMIT 200').all()).results || [];
+      const act = await env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(lt),0) AS s FROM canje_codigos WHERE estado = 'activo'").first();
+      const uso = await env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(lt),0) AS s FROM canje_codigos WHERE estado = 'usado'").first();
+      return json({ lista: f.map((x) => ({ codigo: x.codigo, lt: x.lt, estado: x.estado, creado: x.creado, usadoPor: x.usado_por || '', usadoTs: x.usado_ts || 0 })), activos: act ? act.n : 0, ltActivos: act ? act.s : 0, usados: uso ? uso.n : 0, ltUsados: uso ? uso.s : 0 });
+    }
+    if (accion === 'anular') {
+      const cod = canjeNormal(c.codigo);
+      const r = await env.DB.prepare("UPDATE canje_codigos SET estado = 'anulado' WHERE codigo = ? AND estado = 'activo'").bind(cod).run();
+      return json({ ok: !!(r.meta && r.meta.changes === 1), mensaje: r.meta && r.meta.changes === 1 ? 'Código anulado' : 'Ese código ya no está activo' });
+    }
+    return json({ mensaje: 'Acción no válida' }, 400);
+  }
+
+  // ---------- Usuario ----------
+  if (ruta === '/api/canje/canjear') {
+    const cl = await authUsr(req, env, c);
+    if (!cl) return json({ mensaje: 'Sesión no válida' }, 401);
+    const g = await gateDatos(env);
+    if (g.mant && g.mant.on && cl.correo !== adminCorreo(env)) return json({ mensaje: 'La tienda está en mantenimiento' }, 503);
+    if (g.c.includes(cl.correo) || g.u.includes(rl(cl.nombre))) return json({ mensaje: 'Cuenta bloqueada' }, 403);
+    const cod = canjeNormal(c.codigo);
+    if (cod.length < 8 || cod.slice(0, 2) !== 'LT') return json({ mensaje: 'Escribe un código válido. Empieza con LT.' }, 400);
+    const fallos = await env.DB.prepare('SELECT COUNT(*) AS n FROM canje_fallos WHERE correo = ? AND ts > ?').bind(cl.correo, ahora - 600000).first();
+    if (fallos && fallos.n >= 8) return json({ mensaje: 'Demasiados intentos. Espera unos minutos e inténtalo otra vez.' }, 429);
+    // Se reserva el código: solo el primero que lo canjee se lo lleva
+    const r = await env.DB.prepare("UPDATE canje_codigos SET estado = 'usado', usado_por = ?, usado_ts = ? WHERE codigo = ? AND estado = 'activo'").bind(cl.correo, ahora, cod).run();
+    if (!r.meta || r.meta.changes !== 1) {
+      await env.DB.prepare('INSERT INTO canje_fallos (correo, ts) VALUES (?, ?)').bind(cl.correo, ahora).run();
+      const f = await env.DB.prepare('SELECT estado FROM canje_codigos WHERE codigo = ?').bind(cod).first();
+      if (f && f.estado === 'usado') return json({ mensaje: 'Este código ya fue canjeado.' }, 409);
+      if (f && f.estado === 'anulado') return json({ mensaje: 'Este código fue anulado.' }, 409);
+      return json({ mensaje: 'Código no válido. Revísalo e inténtalo otra vez.' }, 404);
+    }
+    const fila = await env.DB.prepare('SELECT lt FROM canje_codigos WHERE codigo = ?').bind(cod).first();
+    const lt = Number(fila && fila.lt) || 0;
+    let saldo = null;
+    const ok = await editarKv(env, 'usuarios', (lista) => {
+      if (!Array.isArray(lista)) return null;
+      const u = lista.find((x) => String(x.correo || '').toLowerCase().trim() === cl.correo);
+      if (!u) return null;
+      const antes = u.balanceUSDT === undefined ? (u.balance || 0) : u.balanceUSDT;
+      u.balanceUSDT = parseFloat((antes + lt).toFixed(2)); u.balance = u.balanceUSDT;
+      saldo = u.balanceUSDT;
+      return lista;
+    });
+    if (!ok) {
+      // no se pudo acreditar: el código vuelve a quedar activo
+      await env.DB.prepare("UPDATE canje_codigos SET estado = 'activo', usado_por = NULL, usado_ts = NULL WHERE codigo = ?").bind(cod).run();
+      return json({ mensaje: 'No se pudo acreditar. Intenta de nuevo.' }, 503);
+    }
+    await marcarCambio(env);
+    return json({ ok: true, lt, saldo });
+  }
+  return json({ mensaje: 'Ruta no válida' }, 404);
+}
+
 async function rutaPase(req, env, ruta, url, ctx) {
   if (req.method !== 'POST') return json({ mensaje: 'Método no permitido' }, 405);
   let c; try { c = await req.json(); } catch (e) { return json({ mensaje: 'JSON no válido' }, 400); }
@@ -1793,16 +1899,22 @@ async function saldoRevisarPendientes(env) {
 const IA_SISTEMA = `Eres IA LT, la asistente virtual de Lester Tienda, una tienda de recargas de videojuegos. Hablas en español, con un tono cercano, amable y natural, como una persona; usas algún emoji de vez en cuando y respuestas claras y no demasiado largas.
 Puedes conversar y responder cualquier pregunta general (cultura, tecnología, juegos, consejos, matemáticas, redacción, etc.) con la mejor ayuda posible. Si no sabes algo, lo dices con honestidad y no inventas datos.
 Datos reales de la tienda (úsalos solo cuando pregunten por ella, nunca inventes otros precios, plazos ni funciones):
-- Juegos: Free Fire (diamantes, por ID), Blood Strike (BC, por ID), Call of Duty Mobile (CP, por ID), Roblox (Robux, por correo) y Arena Breakout (Bonds, por ID). Mobile Legends (diamantes y paquetes extra semanales/mensuales, por ID y Server ID, región Global). Gift Cards de Roblox en Inicio.
+- Juegos: Free Fire (diamantes, por ID), Blood Strike (BC, por ID), Call of Duty Mobile (CP, por ID), Roblox (Robux, por correo) y Arena Breakout (Bonds, por ID). Mobile Legends (diamantes y paquetes extra semanales/mensuales, por ID y Server ID, región Global). Gift Cards de Roblox en Inicio. IMPORTANTE: las Gift Cards se entregan dentro de la misma web (el código aparece en el pedido, en Pedidos); nunca se envían por correo y no se pide correo para ellas. El correo solo se usa para recargar Robux de Roblox (identifica la cuenta) y para verificar la cuenta del usuario.
 - Todas las recargas se pagan con ORO LT, la moneda de la tienda. Se compra en la sección Wallet con USDT (red BEP 20) o con Saldo Móvil, desde 1 ORO LT en números enteros; el precio de cada opción se ve en Wallet.
 - Depósito USDT: mínimo 0.5, el pago dura 5 minutos y se acredita solo.
 - Referidos: con 5 referidos válidos (amigos que se registran con tu enlace y hacen su primera recarga o depósito aprobado) eliges un juego y recibes su primera oferta gratis, una sola vez por cuenta.
 - Pedidos: estados Pendiente, Completado y Cancelado (si se cancela, el dinero vuelve al saldo).
 - Misiones (en Inicio, debajo de Invita y Gana): retos que regalan ORO LT. Cambian solas cada 2 días y cada premio se cobra una vez por ciclo; solo cuenta lo que se haga dentro del ciclo. Ciclo A: invitar 1 referido (+0.10), hacer 5 recargas (+0.11), buscar 2 revendedores para la web (+0.20). Ciclo B: invitar 10 socios (+0.40), hacer 10 recargas (+0.30), buscar 1 revendedor (+0.01). En la misión de revendedores se toca el botón para escribirle a Lester por chat; cuando Lester aprueba a los invitados como revendedores, el premio se acredita solo. En las demás se toca Reclamar al completarlas.
 - Pase Élite (en Perfil, botón Pase Élite): cuenta todas las recargas completadas de cualquier juego y da premios por metas: pequeños premios en ORO LT y paquetes de diamantes de Free Fire LATAM en las metas grandes (se escribe el ID y se verifica). Tiene 9 niveles: Exclusivo, Épico, Élite, Maestro, Diamante, Platino, Legendario, Mítico y Supremo. Los premios del pase no cuentan como recargas.
+- Wallet (barra de abajo): muestra el saldo en ORO LT y su precio actual (1 ORO LT = 1 USDT, y su equivalente en saldo móvil, que cambia cuando Lester lo actualiza). Botones: Comprar ORO LT, Enviar, Canjear (escribes un código y recibes su ORO LT al instante) y Depósitos (lleva a Pedidos → Depósito). Debajo salen el resumen del mes y los últimos movimientos; al tocar uno se abre su comprobante.
+- Enviar ORO LT a otro usuario (Wallet → Enviar): se escribe el nombre de usuario, el monto (1, 2, 5, 10 u otro), un mensaje opcional y la contraseña. Tiene una comisión de envío del 10%: si envías 5, tu contacto recibe 4.50. Es inmediato y no se puede deshacer.
+- Comprobantes: cada recarga tiene un número de orden que empieza con LT-. En este chat el usuario puede escribir ese número y la asistente le muestra el estado y el comprobante en la misma conversación. Se puede guardar como imagen o compartir.
+- En este chat también se puede recargar sin salir: al pedir recargar un juego sale un formulario para escribir el ID, elegir el paquete y pagar con ORO LT.
+- Al entrar a la pantalla de un juego por primera vez sale una guía que señala dónde poner el ID, el método de pago, el paquete y el botón Completar recarga; también está el botón ¿Cómo recargo?.
+- Modo claro y oscuro con el botón de la paleta de arriba.
 - Si algo falla o necesitan una persona, pueden pedir hablar con soporte en este mismo chat y Lester responde en vivo.
 Reglas: nunca pidas ni aceptes contraseñas, claves ni datos de pago; no prometas acciones que no puedes hacer (tú no ejecutas recargas ni reembolsos); rechaza con amabilidad contenido ilegal, peligroso o sexual; no des diagnósticos médicos ni asesoría legal o financiera definitiva. Responde en texto sencillo, sin tablas ni encabezados.`;
-async function rutaIaChat(req, env) {
+async function rutaIaChat(req, env, ctx) {
   if (!env.AI) return json({ ok: false, motivo: 'sin_ia' }, 200);
   let c; try { c = await req.json(); } catch (e) { return json({ ok: false }, 400); }
   const msg = String((c && c.mensaje) || '').trim().slice(0, 600);
@@ -1814,18 +1926,22 @@ async function rutaIaChat(req, env) {
   const rl = (await leerKv(env, k)) || { n: 0, t: ahora };
   const nuevo = ahora - rl.t > 3600000 ? { n: 1, t: ahora } : { n: rl.n + 1, t: rl.t };
   if (nuevo.n > maxH) return json({ ok: false, motivo: 'limite' }, 200);
-  await guardarKv(env, k, nuevo);
+  { const pr = guardarKv(env, k, nuevo); if (ctx && ctx.waitUntil) ctx.waitUntil(pr); else await pr; } // sin esperar: la respuesta sale antes
   const nombre = String((c && c.nombre) || '').replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 30);
   const hist = (Array.isArray(c.historial) ? c.historial : []).slice(-8).map((h) => ({
     role: h && h.r === 'assistant' ? 'assistant' : 'user', content: String((h && h.t) || '').slice(0, 500),
   })).filter((h) => h.content);
   const mensajes = [{ role: 'system', content: IA_SISTEMA + (nombre ? '\nEl usuario se llama ' + nombre + '.' : '') }, ...hist, { role: 'user', content: msg }];
-  try {
-    const r = await env.AI.run(env.IA_MODEL || '@cf/meta/llama-3.1-8b-instruct', { messages: mensajes, max_tokens: 420, temperature: 0.6 });
-    const texto = String((r && (r.response || r.result || '')) || '').trim().slice(0, 1800);
-    if (!texto) return json({ ok: false, motivo: 'vacio' }, 200);
-    return json({ ok: true, texto });
-  } catch (e) { return json({ ok: false, motivo: 'error' }, 200); }
+  // Primero el modelo rápido; si no está disponible en tu cuenta, se usa el normal
+  const modelos = env.IA_MODEL ? [env.IA_MODEL] : ['@cf/meta/llama-3.1-8b-instruct-fast', '@cf/meta/llama-3.1-8b-instruct'];
+  for (const modelo of modelos) {
+    try {
+      const r = await env.AI.run(modelo, { messages: mensajes, max_tokens: 320, temperature: 0.5 });
+      const texto = String((r && (r.response || r.result || '')) || '').trim().slice(0, 1800);
+      if (texto) return json({ ok: true, texto });
+    } catch (e) { /* prueba el siguiente modelo */ }
+  }
+  return json({ ok: false, motivo: 'error' }, 200);
 }
 
 // ---------- Telegram (opcional) ----------
@@ -3105,6 +3221,23 @@ function misCiclo(ahora) {
 }
 async function misTabla(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS mis_claims (correo TEXT, clave TEXT, ts INTEGER, PRIMARY KEY (correo, clave))').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS mis_ronda (correo TEXT PRIMARY KEY, n INTEGER, ini INTEGER)').run();
+}
+// Misiones de recargas: [recargas necesarias, ORO LT de premio]. Cambia esta lista para ajustar los retos.
+const MIS_TIERS = [[5, 0.1], [10, 0.15], [20, 0.2], [25, 0.25], [30, 0.3]];
+// Ronda personal de cada usuario: empieza al ver las misiones; se reinicia al cobrarlas todas o a los 2 días.
+async function misRonda(env, correo, ahora) {
+  let f = await env.DB.prepare('SELECT n, ini FROM mis_ronda WHERE correo = ?').bind(correo).first();
+  if (!f) await env.DB.prepare('INSERT OR IGNORE INTO mis_ronda (correo, n, ini) VALUES (?, ?, ?)').bind(correo, ahora, ahora).run();
+  else if (ahora - Number(f.ini) >= MIS_CICLO) await env.DB.prepare('UPDATE mis_ronda SET n = ?, ini = ? WHERE correo = ? AND n = ?').bind(ahora, ahora, correo, f.n).run();
+  else return { n: Number(f.n), ini: Number(f.ini) };
+  f = await env.DB.prepare('SELECT n, ini FROM mis_ronda WHERE correo = ?').bind(correo).first();
+  return { n: Number(f.n), ini: Number(f.ini) };
+}
+async function misRecs(env, cl, ini) {
+  const sol = await leerKv(env, 'solicitudes');
+  if (!sol || !Array.isArray(sol.recargas)) return 0;
+  return sol.recargas.filter((r) => rl(r.correo) === cl.correo && (r.estado === 'Completado' || r.estado === 'Aprobada') && !r.g2Provisional && r.moneda !== 'pase' && !r.recompensa && (Date.parse(r.fecha) || Number(r.id) || 0) >= ini).length;
 }
 async function misCfg(env) {
   const d = (await leerKv(env, 'mis')) || {};
@@ -3118,7 +3251,7 @@ async function misProgreso(env, cl, cic, cfg) {
   if (Array.isArray(us) && nom) out.ref = us.filter((u) => rl(u.referidoPor) === nom && Number(u.fechaRegistro) >= cic.ini).length;
   const sol = await leerKv(env, 'solicitudes');
   if (sol && Array.isArray(sol.recargas)) {
-    out.rec = sol.recargas.filter((r) => rl(r.correo) === cl.correo && r.estado === 'Completado' && !r.g2Provisional && r.moneda !== 'pase' && !r.recompensa && (Date.parse(r.fecha) || Number(r.id) || 0) >= cic.ini).length;
+    out.rec = sol.recargas.filter((r) => rl(r.correo) === cl.correo && (r.estado === 'Completado' || r.estado === 'Aprobada') && !r.g2Provisional && r.moneda !== 'pase' && !r.recompensa && (Date.parse(r.fecha) || Number(r.id) || 0) >= cic.ini).length;
   }
   out.rev = cfg.ap.filter((a) => a.u === cl.correo && a.ts >= cic.ini).length;
   return out;
@@ -3136,21 +3269,31 @@ async function misAcreditar(env, correo, lt) {
   });
   return ok ? saldo : null;
 }
-// Cobra una misión (una vez por ciclo). Devuelve {ok, lt, saldo} o {mensaje, st}
+// Cobra una misión de la ronda actual del usuario. Devuelve {ok, lt, saldo, nueva} o {mensaje, st}
 async function misCobrar(env, cl, k) {
   await misTabla(env);
-  const ahora = Date.now(), cic = misCiclo(ahora), cfg = await misCfg(env);
-  const m = cic.set.find((x) => x.k === k);
-  if (!cfg.on || !m || cfg.m[k] === false) return { mensaje: 'Esta misión no está disponible', st: 409 };
-  const p = await misProgreso(env, cl, cic, cfg);
-  if (p[m.t] < m.n) return { mensaje: 'Aún no completas esta misión', st: 409 };
-  const clave = cic.i + ':' + k;
+  const ahora = Date.now(), cfg = await misCfg(env);
+  const t = MIS_TIERS.find((x) => 'r' + x[0] === k);
+  if (!cfg.on || !t || cfg.m.rec === false) return { mensaje: 'Esta misión no está disponible', st: 409 };
+  const ro = await misRonda(env, cl.correo, ahora);
+  const prog = await misRecs(env, cl, ro.ini);
+  if (prog < t[0]) return { mensaje: 'Aún no completas esta misión', st: 409 };
+  const clave = ro.n + ':' + k;
   const ins = await env.DB.prepare('INSERT OR IGNORE INTO mis_claims (correo, clave, ts) VALUES (?, ?, ?)').bind(cl.correo, clave, ahora).run();
   if (!ins.meta || ins.meta.changes !== 1) return { mensaje: 'Ya cobraste esta misión', st: 409 };
-  const saldo = await misAcreditar(env, cl.correo, m.lt);
+  const saldo = await misAcreditar(env, cl.correo, t[1]);
   if (saldo === null) { await env.DB.prepare('DELETE FROM mis_claims WHERE correo = ? AND clave = ?').bind(cl.correo, clave).run(); return { mensaje: 'No se pudo acreditar. Intenta de nuevo.', st: 503 }; }
   await marcarCambio(env);
-  return { ok: true, lt: m.lt, saldo };
+  // Si ya cobró todas, empieza una ronda nueva desde cero
+  let nueva = false;
+  try {
+    const q = await env.DB.prepare('SELECT COUNT(*) AS c FROM mis_claims WHERE correo = ? AND clave LIKE ?').bind(cl.correo, ro.n + ':%').first();
+    if (q && Number(q.c) >= MIS_TIERS.length) {
+      const r2 = await env.DB.prepare('UPDATE mis_ronda SET n = ?, ini = ? WHERE correo = ? AND n = ?').bind(ahora, ahora, cl.correo, ro.n).run();
+      nueva = !!(r2.meta && r2.meta.changes === 1);
+    }
+  } catch (e) {}
+  return { ok: true, lt: t[1], saldo, nueva };
 }
 async function rutaMis(req, env, ruta) {
   if (req.method !== 'POST') return json({ mensaje: 'Método no permitido' }, 405);
@@ -3182,19 +3325,7 @@ async function rutaMis(req, env, ruta) {
       });
       if (!ok || !fila) return json({ mensaje: 'No encontré esa solicitud' }, 404);
       if (accion === 'rechazar') return json({ ok: true, mensaje: 'Rechazado' });
-      // Premio automático si ya completó la misión de revendedores
-      let extra = '';
-      try {
-        const cic = misCiclo(Date.now()), cfg = await misCfg(env), m = cic.set.find((x) => x.k === 'rev');
-        const us = (await leerKv(env, 'usuarios')) || [];
-        const ux = Array.isArray(us) ? us.find((x) => rl(x.correo) === fila.u) : null;
-        if (m && ux && cfg.on && cfg.m.rev !== false) {
-          const cl = { correo: fila.u, nombre: ux.nombre };
-          const p = await misProgreso(env, cl, cic, cfg);
-          if (p.rev >= m.n) { const rr = await misCobrar(env, cl, 'rev'); if (rr.ok) extra = ' · Se le acreditaron ' + m.lt + ' ORO LT'; }
-          else extra = ' · Lleva ' + p.rev + '/' + m.n;
-        }
-      } catch (e) {}
+      const extra = '';
       return json({ ok: true, mensaje: 'Aprobado' + extra });
     }
     return json({ mensaje: 'Acción no válida' }, 400);
@@ -3203,15 +3334,15 @@ async function rutaMis(req, env, ruta) {
   if (!cl) return json({ mensaje: 'Sesión no válida' }, 401);
   await misTabla(env);
   if (ruta === '/api/mis/estado') {
-    const ahora = Date.now(), cic = misCiclo(ahora), cfg = await misCfg(env);
-    if (!cfg.on) return json({ on: false });
-    const p = await misProgreso(env, cl, cic, cfg);
-    const f = (await env.DB.prepare('SELECT clave FROM mis_claims WHERE correo = ? AND clave LIKE ?').bind(cl.correo, cic.i + ':%').all()).results || [];
+    const ahora = Date.now(), cfg = await misCfg(env);
+    if (!cfg.on || cfg.m.rec === false) return json({ on: false });
+    const ro = await misRonda(env, cl.correo, ahora);
+    const prog = await misRecs(env, cl, ro.ini);
+    const f = (await env.DB.prepare('SELECT clave FROM mis_claims WHERE correo = ? AND clave LIKE ?').bind(cl.correo, ro.n + ':%').all()).results || [];
     const hechas = f.map((x) => String(x.clave).split(':')[1]);
-    const pend = cfg.pend.filter((x) => x.u === cl.correo).length;
     return json({
-      on: true, ahora, fin: cic.fin, ciclo: cic.i,
-      misiones: cic.set.filter((m) => cfg.m[m.k] !== false).map((m) => ({ k: m.k, n: m.n, lt: m.lt, prog: Math.min(p[m.t], m.n), cobrada: hechas.includes(m.k), espera: m.k === 'rev' ? pend : 0 })),
+      on: true, ahora, fin: ro.ini + MIS_CICLO, ciclo: ro.n,
+      misiones: MIS_TIERS.map(([n, lt]) => ({ k: 'r' + n, t: 'rec', n, lt, prog: Math.min(prog, n), cobrada: hechas.includes('r' + n), espera: 0 })),
     });
   }
   if (ruta === '/api/mis/reclamar') {
@@ -3280,7 +3411,7 @@ export default {
     }
 
     if (ruta === '/api/ia/chat' && req.method === 'POST') {
-      try { return await rutaIaChat(req, env); } catch (e) { return json({ ok: false }, 200); }
+      try { return await rutaIaChat(req, env, ctx); } catch (e) { return json({ ok: false }, 200); }
     }
 
     if (ruta.startsWith('/api/chat/')) {
@@ -3291,6 +3422,10 @@ export default {
     if (ruta.startsWith('/api/mis/')) {
       try { return await rutaMis(req, env, ruta); }
       catch (e) { return json({ mensaje: 'Error interno: ' + (e && e.message ? e.message : e) }, 500); }
+    }
+
+    if (ruta.startsWith('/api/canje/')) {
+      try { return await rutaCanje(req, env, ruta); } catch (e) { return json({ mensaje: 'Error interno: ' + (e && e.message ? e.message : e) }, 500); }
     }
 
     if (ruta.startsWith('/api/pase/')) {
