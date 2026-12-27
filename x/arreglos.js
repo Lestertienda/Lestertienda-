@@ -111,3 +111,20 @@ var c=document.createElement('style');c.id='lt-pase-hx';c.textContent=
 '#lt-pase'+A+' .pz-rail{background-image:linear-gradient(rgba(0,0,0,0) 55%,rgba(60,110,255,.1))!important}'+
 'html.lt-xmas'+A+' .order-card-pro::after,html.lt-xmas'+A+' .live-history-card::after{display:none!important;background:none!important}';
 document.head.appendChild(c)})();
+
+/* v17: notificaciones simples (pildora) en vez de tarjeta con foto */
+(function(){var A=':not(#a):not(#b):not(#c):not(#d)',C='html body #lt-toasts'+A,T=C+' .lt-t';
+var c=document.createElement('style');c.id='lt-toast-pill';c.textContent=
+C+'{top:auto!important;bottom:calc(104px + env(safe-area-inset-bottom))!important;padding:0 14px!important;flex-direction:column-reverse!important;align-items:center!important}'+
+T+'{width:auto!important;max-width:min(92%,420px)!important;min-height:0!important;padding:.62rem 1.15rem .62rem .7rem!important;gap:10px;border-radius:999px!important;background:rgba(14,22,44,.94)!important;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(130,170,255,.24)!important;box-shadow:0 10px 30px rgba(0,0,0,.45)!important;filter:none!important;animation:ltPIn .3s cubic-bezier(.2,.9,.3,1.15) both!important}'+
+'@keyframes ltPIn{from{transform:translateY(26px) scale(.96);opacity:0}to{transform:none;opacity:1}}'+
+T+'.lt-drag{animation:none!important}'+
+T+'.lt-pop{transform:translateY(30px) scale(.96)!important;opacity:0!important}'+
+T+' b{display:none!important}'+
+T+' .lt-tx{flex:1;min-width:0}'+
+T+' span{font:600 .9rem/1.3 system-ui,-apple-system,Segoe UI,Roboto,sans-serif!important;color:#fff!important;text-align:left;max-height:4em}'+
+T+'::before{content:"i";flex:0 0 22px;height:22px;border-radius:50%;display:grid;place-items:center;font:800 .78rem/1 system-ui,sans-serif;color:#fff;background:#3b82f6}'+
+T+'[data-t="ok"]::before{content:"\\2713";background:#16c784}'+T+'[data-t="error"]::before{content:"!";background:#ff4d4d}'+T+'[data-t="warn"]::before{content:"!";background:#ffb300;color:#3a2a00}'+
+'html[data-theme=light] body #lt-toasts'+A+' .lt-t,body.light-mode #lt-toasts'+A+' .lt-t{background:rgba(255,255,255,.97)!important;border-color:#c3d4f3!important;box-shadow:0 10px 28px rgba(36,87,255,.18)!important}'+
+'html[data-theme=light] body #lt-toasts'+A+' .lt-t span,body.light-mode #lt-toasts'+A+' .lt-t span{color:#0d1830!important}';
+document.head.appendChild(c)})();

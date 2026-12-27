@@ -928,6 +928,15 @@ async function coPedirUnico(env, origen, cuerpo, forzar) {
   const delGrupo = (l) => (grupoJugador && pkg.region !== 'ID' ? l.filter((c) => ((c.rg || '') + '|' + (c.mk || '')) === grupoJugador) : l);
   let entrada = emparejar(env, clave, pkg, delGrupo(await coCatalogo(env, code, false)));
   if (!entrada) entrada = emparejar(env, clave, pkg, delGrupo(await coCatalogo(env, code, true)));
+  if (!entrada && grupoJugador) { // el filtro por región pudo dejar el catálogo vacío: se busca en todo el juego
+    entrada = emparejar(env, clave, pkg, await coCatalogo(env, code, true));
+  }
+  if (!entrada) {
+    try {
+      const cat = await coCatalogo(env, code, false);
+      await logErr(env, 'catalogo-sin-match', 'Paquete "' + pkg.nombre + '" (' + (pkg.diamantesNum || '?') + ') no está en el juego ' + code + ' (grupo jugador: ' + (grupoJugador || 'ninguno') + '). Catálogo (' + cat.length + '): ' + cat.slice(0, 40).map((c) => (c.num || c.name).trim() + '=' + c.amount).join(' | ').slice(0, 330));
+    } catch (e) { await logErr(env, 'catalogo-sin-match', 'Paquete "' + pkg.nombre + '": no se pudo leer el catálogo (' + String(e && e.message || e).slice(0, 120) + ')'); }
+  }
   if (!entrada) return { resultado: 'manual', mensaje: 'Sin equivalente en el catálogo de Central One para "' + pkg.nombre + '"', def: true };
 
   // Protección: nunca se compra si el costo supera lo que pagó el cliente
