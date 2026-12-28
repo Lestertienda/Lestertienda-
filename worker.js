@@ -613,7 +613,7 @@ async function co(env, ruta, opciones = {}) {
     });
     let texto = '', data = null;
     try { texto = await r.text(); data = JSON.parse(texto); } catch (e) { /* sin cuerpo o no es JSON */ }
-    if (r.status >= 400 && !opciones.silencio) { const ee = (data && data.error) || {}; await logErr(env, 'central-one-' + r.status, (opciones.method || 'GET') + ' ' + ruta + ' → ' + (ee.code || '') + ' ' + (ee.message || String(texto || '').slice(0, 160))); }
+    if (r.status >= 400 && !opciones.silencio) { const ee = (data && data.error) || {}; await logErr(env, 'central-one-' + r.status, (opciones.method || 'GET') + ' ' + ruta + ' → ' + (ee.code || '') + ' ' + (ee.message || '').slice(0, 80) + ' | respuesta: ' + String(texto || '').slice(0, 220), opciones.body ? 'enviado: ' + JSON.stringify(opciones.body).slice(0, 280) : ''); }
     return { status: r.status, data: (data && typeof data === 'object') ? data : {}, texto: String(texto || '').replace(/\s+/g, ' ').slice(0, 300), aviso: r.headers.get('X-CentralOne-IP-Notice') || '' };
   } finally { clearTimeout(t); }
 }
