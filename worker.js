@@ -938,6 +938,12 @@ async function coPedirUnico(env, origen, cuerpo, forzar) {
     } catch (e) { await logErr(env, 'catalogo-sin-match', 'Paquete "' + pkg.nombre + '": no se pudo leer el catálogo (' + String(e && e.message || e).slice(0, 120) + ')'); }
   }
   if (!entrada) return { resultado: 'manual', mensaje: 'Sin equivalente en el catálogo de Central One para "' + pkg.nombre + '"', def: true };
+  // Registro: qué opciones había para este paquete y cuál se eligió (la más barata con stock)
+  try {
+    const cat0 = delGrupo(await coCatalogo(env, code, false));
+    const opc = cat0.filter((c) => claveNum(c.num || c.name) === Number(pkg.diamantesNum)).sort((a, b) => a.amount - b.amount);
+    await logErr(env, 'opciones-paquete', pkg.nombre + ' | elegido ' + entrada.amount + ' (' + (entrada.rg || '-') + '/' + (entrada.mk || '-') + (entrada.is ? '' : ' SIN STOCK') + ') | opciones: ' + opc.map((c) => c.amount + (c.is ? '' : '(sin stock)') + '[' + (c.rg || '-') + '/' + (c.mk || '-') + ']').join(', ').slice(0, 220));
+  } catch (e) { /* solo informativo */ }
 
   // Protección: nunca se compra si el costo supera lo que pagó el cliente
   const venta = rec.moneda === 'usdt' ? Number(rec.precio) : Number(pkg.precioUsdt);
