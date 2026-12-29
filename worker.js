@@ -521,6 +521,7 @@ const CO_UA = 'LesterTienda/1.0'; // se mantiene fijo: Central One retiene la pr
 const CO_MARGEN = 0.15; // si el proveedor sube $1, la web sube $1.15 (se puede cambiar con la variable CO_MARGEN)
 const CAMPO_JUEGO = { freefire: 'paquetesDiamantes', blood: 'paquetesBlood', roblox: 'paquetesRoblox', codm: 'paquetesCodm', arenabreakout: 'paquetesArena', mobilelegends: 'paquetesMobile' };
 const NOMBRE_A_CLAVE = { 'Free Fire': 'freefire', 'Blood Strike': 'blood', 'Roblox': 'roblox', 'Call of Duty Mobile': 'codm', 'Arena Breakout': 'arenabreakout', 'Mobile Legends': 'mobilelegends' };
+const COZ_MALA = /\b(br|brasil|brazil|id|indonesia|eu|europe|europa|india|sea|sg|th|vn|tw|mena|tr|ru|pk|bd)\b/i; // regiones que NUNCA se usan para pedidos LATAM / globales
 const PATRON_JUEGO = { freefire: /free\s*fire/i, blood: /blood\s*strike/i, roblox: /roblox/i, codm: /call\s*of\s*duty|\bcodm\b/i, arenabreakout: /arena\s*breakout/i, mobilelegends: /mobile\s*legends|\bmlbb\b/i };
 
 const PAQ_DEFECTO = {
@@ -924,23 +925,35 @@ async function coPedirUnico(env, origen, cuerpo, forzar) {
     if (!ic) return { resultado: 'manual', mensaje: 'Free Fire Indonesia no se encontró en Central One (se reintenta)' };
     code = ic;
   }
-  // Catálogo en caché (rápido); si no aparece el paquete se vuelve a pedir fresco una vez
-  const delGrupo = (l) => (grupoJugador && pkg.region !== 'ID' ? l.filter((c) => ((c.rg || '') + '|' + (c.mk || '')) === grupoJugador) : l);
-  let entrada = emparejar(env, clave, pkg, delGrupo(await coCatalogo(env, code, false)));
-  if (!entrada) entrada = emparejar(env, clave, pkg, delGrupo(await coCatalogo(env, code, true)));
-  if (!entrada && grupoJugador) { // el filtro por región pudo dejar el catálogo vacío: se busca en todo el juego
-    entrada = emparejar(env, clave, pkg, await coCatalogo(env, code, true));
-  }
+  // REGIÓN: manda lo que eligió el cliente en la web (LATAM / Indonesia), NUNCA el precio ni la validación.
+  // Indonesia -> solo productos de Indonesia. LATAM y demás -> jamás Brasil, Indonesia, Europa, Asia, etc.
+  const zonaID = pkg.region === 'ID';
+  const filtroZona = (l) => {
+    if (zonaID) return l;
+    let r = l.filter((c) => !COZ_MALA.test([c.rg, c.mk, c.p && c.p.fn, c.name].join(' ')));
+    const lat = r.filter((c) => /latam|latin/i.test([c.rg, c.mk, c.p && c.p.fn, c.name].join(' ')));
+    if (lat.length) r = lat; // si hay productos marcados LATAM se usan solo esos
+    return r;
+  };
+  const catZona = async (fresco) => {
+    if (zonaID || clave !== 'freefire') return filtroZona(await coCatalogo(env, code, fresco));
+    const out = [];
+    for (const cd of candidatos) { if (String(cd).includes('#')) continue; try { out.push(...(await coCatalogo(env, cd, fresco))); } catch (e) { /* esa familia no sirve */ } }
+    return filtroZona(out);
+  };
+  let entrada = emparejar(env, clave, pkg, await catZona(false));
+  if (!entrada) entrada = emparejar(env, clave, pkg, await catZona(true));
+  if (entrada && !zonaID && entrada.p && entrada.p.fid) code = entrada.p.fid;
   if (!entrada) {
     try {
       const cat = await coCatalogo(env, code, false);
       await logErr(env, 'catalogo-sin-match', 'Paquete "' + pkg.nombre + '" (' + (pkg.diamantesNum || '?') + ') no está en el juego ' + code + ' (grupo jugador: ' + (grupoJugador || 'ninguno') + '). Catálogo (' + cat.length + '): ' + cat.slice(0, 40).map((c) => (c.num || c.name).trim() + '=' + c.amount).join(' | ').slice(0, 330));
     } catch (e) { await logErr(env, 'catalogo-sin-match', 'Paquete "' + pkg.nombre + '": no se pudo leer el catálogo (' + String(e && e.message || e).slice(0, 120) + ')'); }
   }
-  if (!entrada) return { resultado: 'manual', mensaje: 'Sin equivalente en el catálogo de Central One para "' + pkg.nombre + '"', def: true };
+  if (!entrada) return { resultado: 'manual', mensaje: 'Sin equivalente en el catálogo de Central One' + (zonaID ? ' (Indonesia)' : ' (región LATAM/global)') + ' para "' + pkg.nombre + '"', def: true };
   // Registro: qué opciones había para este paquete y cuál se eligió (la más barata con stock)
   try {
-    const cat0 = delGrupo(await coCatalogo(env, code, false));
+    const cat0 = await catZona(false);
     const opc = cat0.filter((c) => claveNum(c.num || c.name) === Number(pkg.diamantesNum)).sort((a, b) => a.amount - b.amount);
     await logErr(env, 'opciones-paquete', pkg.nombre + ' | elegido ' + entrada.amount + ' (' + (entrada.rg || '-') + '/' + (entrada.mk || '-') + (entrada.is ? '' : ' SIN STOCK') + ') | opciones: ' + opc.map((c) => c.amount + (c.is ? '' : '(sin stock)') + '[' + (c.rg || '-') + '/' + (c.mk || '-') + ']').join(', ').slice(0, 220));
   } catch (e) { /* solo informativo */ }
@@ -1578,6 +1591,16 @@ async function rutaG2(req, env, ruta, url, ctx) {
     if (!(await esAdminG2(req, env, url))) return json({ mensaje: 'No autorizado' }, 401);
     if (req.method === 'DELETE') { await guardarKv(env, 'lt_errores', []); return json({ ok: true }); }
     return json({ errores: (await leerKv(env, 'lt_errores')) || [] });
+  }
+  if (ruta === '/api/g2/catalogo-ff' && req.method === 'GET') { // diagnóstico CEO: productos de Free Fire en Central One (sin claves)
+    if (!(await esAdminG2(req, env, url))) return json({ mensaje: 'No autorizado' }, 401);
+    try {
+      const q = String(url.searchParams.get('q') || 'free\\s*fire');
+      let re; try { re = new RegExp(q, 'i'); } catch (e) { re = /free\s*fire/i; }
+      const todos = await coItems(env, true);
+      const l = todos.filter((p) => re.test(p.fn + ' ' + p.dn + ' ' + p.n)).map((p) => [p.dn, p.fn, p.rg, p.mk, p.pr, p.is ? 'stock' : 'SIN STOCK', p.st].join(' | '));
+      return json({ total: todos.length, coincidencias: l.length, productos: l.slice(0, 400) });
+    } catch (e) { return json({ error: String(e && e.message || e).slice(0, 300) }); }
   }
   if (ruta === '/api/g2/validar' && req.method === 'POST') {
     const c = await leer(); if (!c) return json({ mensaje: 'JSON no válido' }, 400);

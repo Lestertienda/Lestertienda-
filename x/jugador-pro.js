@@ -44,7 +44,7 @@ function pintar(r){
 var sg0=(g.closest('.vista-sec')||document).querySelector('.seg2'),sel0=sg0&&sg0.querySelector('.itab.sel b'),selT=sel0?sel0.textContent:'',rgn=String(d.region||''),malo=false;
  if(rgn&&/latam/i.test(selT)&&/^(id|idn|br|bra|eu|sg|th|vn|ph|my|tw|me|ru|tr|in)$|indones|brazil|brasil|europ|asia|middle|rus|turk/i.test(rgn))malo=true;
  if(rgn&&/indones/i.test(selT)&&/latam|^(us|usa|br|mx|co|ar|cl|pe)$|brazil|brasil|south america|north america/i.test(rgn))malo=true;
- if(malo){inp.dataset.g2='region';ch='<span class="v">✖ Cuenta de otra región ('+esc(rgn)+')</span>'}
+ if(malo){inp.dataset.g2='region';ch='<span class="v">✖ Es de la región '+esc(rgn)+' · no está en las ofertas de esta región</span>'}
  r.classList.add('ltj-on');
  r.innerHTML='<div class="ltj'+(malo?' bad':'')+'"><div class="ltj-top"><div class="ltj-av">'+av+'<div class="ltj-ck"'+(sv?' style="background:#f59e0b"':'')+'><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div></div><div class="ltj-tx"><div class="ltj-nm">'+esc(nm)+'</div><div class="ltj-id">ID <b>'+esc(id)+'</b></div></div><button type="button" class="ltj-rf" aria-label="Verificar de nuevo"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.3-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.5L20 16M20 20v-4h-4"/></svg></button></div><div class="ltj-ln"></div><div class="ltj-ch">'+ch+'</div></div>';
  var rf=r.querySelector('.ltj-rf');if(rf)rf.onclick=function(){delete D[Object.keys(D).filter(function(k){return k.slice(-id.length-1)===':'+id})[0]];inp.dispatchEvent(new Event('input',{bubbles:true}))};
