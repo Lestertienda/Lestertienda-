@@ -1620,8 +1620,8 @@ async function rutaG2(req, env, ruta, url, ctx) {
   if (ruta === '/api/g2/validar' && req.method === 'POST') {
     const c = await leer(); if (!c) return json({ mensaje: 'JSON no válido' }, 400);
     try {
-      // Máximo 7 s: si Central One no responde o no puede verificar, el cliente NO se queda bloqueado (Central One vuelve a validar al crear el pedido y devuelve el saldo si el ID no existe)
-      const rv = await Promise.race([coValidar(env, c), new Promise((res) => setTimeout(() => res({ estado: 'timeout' }), 7000))]);
+      // Máximo 12 s: si Central One no responde o no puede verificar, el cliente NO se queda bloqueado (Central One vuelve a validar al crear el pedido y devuelve el saldo si el ID no existe)
+      const rv = await Promise.race([coValidar(env, c), new Promise((res) => setTimeout(() => res({ estado: 'timeout' }), 12000))]);
       if (rv && rv.estado === 'valido') return json(rv);
       if (rv && rv.estado === 'invalido') return json(rv);
       await logErr(env, 'validar-id-' + (rv && rv.estado), String(c.juego || '') + ' ID ' + String(c.id || '').slice(0, 20));
