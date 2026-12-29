@@ -958,11 +958,17 @@ async function coPedirUnico(env, origen, cuerpo, forzar) {
   // Una sola petición. La Idempotency-Key es fija por recarga: si se repite, Central One devuelve el MISMO pedido (nunca cobra dos veces).
   // expected_unit_price = lo máximo que pagó el cliente: si el precio sube por encima, Central One responde 409 price_changed y no cobra nada.
   const llave = 'lt-' + recargaId.replace(/[^A-Za-z0-9_.-]/g, '');
-  const linea = { catalog_item_id: entrada.id, quantity: 1, expected_unit_price: venta.toFixed(4) };
+  const linea = { catalog_item_id: entrada.id, quantity: 1, expected_unit_price: Number(venta.toFixed(4)) };
   if (entrada.p.rt) linea.target_payload = pl.payload;
   let r;
   try { r = await co(env, '/orders', { method: 'POST', headers: { 'Idempotency-Key': llave }, body: { items: [linea], note: 'lt-' + recargaId }, timeout: 20000 }); }
   catch (e) { r = { status: 0, data: {}, texto: '' }; }
+  // Si Central One rechaza justo el campo del techo de precio, se reenvía sin él (el costo ya se comprobó arriba contra lo pagado)
+  if (r.status === 400 && /expected_unit_price/.test(String(r.texto || '') + JSON.stringify(r.data || {}))) {
+    delete linea.expected_unit_price;
+    try { r = await co(env, '/orders', { method: 'POST', headers: { 'Idempotency-Key': llave }, body: { items: [linea], note: 'lt-' + recargaId }, timeout: 20000 }); }
+    catch (e) { r = { status: 0, data: {}, texto: '' }; }
+  }
 
   // 2xx = pedido aceptado: NUNCA se vuelve a enviar
   if (r.status >= 200 && r.status < 300) {
@@ -1569,7 +1575,14 @@ async function rutaG2(req, env, ruta, url, ctx) {
   }
   if (ruta === '/api/g2/validar' && req.method === 'POST') {
     const c = await leer(); if (!c) return json({ mensaje: 'JSON no válido' }, 400);
-    try { const rv = await coValidar(env, c); if (rv && rv.estado !== 'valido') await logErr(env, 'validar-id-' + rv.estado, String(c.juego || '') + ' ID ' + String(c.id || '').slice(0, 20)); return json(rv); } catch (e) { await logErr(env, 'validar-id-excepcion', String(e && e.message || e).slice(0, 200)); return json({ estado: 'error' }); }
+    try {
+      // Máximo 7 s: si Central One no responde o no puede verificar, el cliente NO se queda bloqueado (Central One vuelve a validar al crear el pedido y devuelve el saldo si el ID no existe)
+      const rv = await Promise.race([coValidar(env, c), new Promise((res) => setTimeout(() => res({ estado: 'timeout' }), 7000))]);
+      if (rv && rv.estado === 'valido') return json(rv);
+      if (rv && rv.estado === 'invalido') return json(rv);
+      await logErr(env, 'validar-id-' + (rv && rv.estado), String(c.juego || '') + ' ID ' + String(c.id || '').slice(0, 20));
+      return json({ estado: 'valido', nombre: '', sin_verificar: true });
+    } catch (e) { await logErr(env, 'validar-id-excepcion', String(e && e.message || e).slice(0, 200)); return json({ estado: 'valido', nombre: '', sin_verificar: true }); }
   }
   if (ruta === '/api/g2/pedir' && req.method === 'POST') {
     const c = await leer(); if (!c) return json({ mensaje: 'JSON no válido' }, 400);
@@ -2872,7 +2885,7 @@ function rbxCodigos(d) {
 async function rbxEnviar(env, o) {
   let r;
   try {
-    r = await co(env, '/orders', { method: 'POST', headers: { 'Idempotency-Key': 'lt-' + String(o.idem).replace(/[^A-Za-z0-9_.-]/g, '') }, body: { items: [{ catalog_item_id: o.pid, quantity: 1, expected_unit_price: Number(o.precio).toFixed(4) }], note: 'lt-' + o.id }, timeout: 25000 });
+    r = await co(env, '/orders', { method: 'POST', headers: { 'Idempotency-Key': 'lt-' + String(o.idem).replace(/[^A-Za-z0-9_.-]/g, '') }, body: { items: [{ catalog_item_id: o.pid, quantity: 1, expected_unit_price: Number(Number(o.precio).toFixed(4)) }], note: 'lt-' + o.id }, timeout: 25000 });
   } catch (e) { return 'incierta'; }
   if (r.status >= 200 && r.status < 300) {
     const x = coLeerOrden(r.data);

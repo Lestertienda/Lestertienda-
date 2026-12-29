@@ -10,7 +10,7 @@ var css=[
 'html:not(#x):not(#y):not(#z) .gx-card.gxp .gx-frame{position:absolute!important;inset:0!important;height:auto!important;aspect-ratio:auto!important;clip-path:none!important;filter:none!important;background:none!important;border:0!important;box-shadow:none!important;padding:0!important;pointer-events:none}',
 'html:not(#x):not(#y):not(#z) .gx-card.gxp .gx-img{position:absolute!important;inset:0!important;height:auto!important;clip-path:none!important;background:none!important;border:0!important;box-shadow:none!important}',
 '.gx-card.gxp .gx-badge{position:absolute;left:7%;top:9%;z-index:3}',
-'.gx-card.gxp .gx-star{display:none!important}',
+'html:not(#x):not(#y):not(#z) .gx-card.gxp .gx-star{display:flex!important;top:9px!important;right:9px!important;bottom:auto!important;width:34px!important;height:34px!important;transform:none!important;opacity:1!important;z-index:8!important;background:rgba(8,14,28,.72)!important;border:1px solid rgba(255,255,255,.32)!important;border-radius:50%!important;box-shadow:0 3px 10px rgba(0,0,0,.4)}','html:not(#x):not(#y):not(#z) .gx-card.gxp .gx-star svg{width:18px!important;height:18px!important}','html:not(#x):not(#y):not(#z) .gx-card.gxp.fav .gx-star{background:rgba(250,204,21,.25)!important;border-color:#facc15!important}',
 'html:not(#x):not(#y) .gx-grid .gx-card[data-juego=codm].gxp{grid-column:1/-1;width:calc(50% - 6px);justify-self:center}',
 '.gx-card[data-juego=freefire]{order:1}.gx-card[data-juego=blood]{order:2}.gx-card[data-juego=mobilelegends]{order:3}.gx-card[data-juego=arenabreakout]{order:4}.gx-card[data-juego=codm]{order:5}.gx-card[data-juego=roblox]{order:6}',
 /* ===== Tarjetas de paquetes ===== */
