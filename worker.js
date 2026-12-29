@@ -583,10 +583,22 @@ const PAQ_DEFECTO = {
 const PAQ_EXTRAS = [
   { id: 101, nombre: 'Membresía semanal', diamantesNum: 0, precioUsdt: 2.7, precioSaldo: 880, textoDetalle: 'Semanal', unidad: 'Membresía', imagen: '', extra: true, patron: 'weekly(?!.*lite)' },
   { id: 102, nombre: 'Membresía mensual', diamantesNum: 0, precioUsdt: 10, precioSaldo: 3250, textoDetalle: 'Mensual', unidad: 'Membresía', imagen: '', extra: true, patron: 'monthly(?!.*lite)' },
-  { id: 103, nombre: 'Pase Booyah', diamantesNum: 0, precioUsdt: 3.8, precioSaldo: 1240, textoDetalle: 'Pase Booyah', unidad: 'Booyah Pass', imagen: '', extra: true, patron: 'booyah' }
+  { id: 103, nombre: 'Pase Booyah', diamantesNum: 0, precioUsdt: 3.8, precioSaldo: 1240, textoDetalle: 'Pase Booyah', unidad: 'Booyah Pass', imagen: '', extra: true, patron: 'booyah' },
+  { id: 111, nombre: 'Pase de nivel 6', diamantesNum: 0, precioUsdt: 0.3, precioSaldo: 98, textoDetalle: 'Nivel 6', unidad: 'Pase de nivel', imagen: '', extra: true, pase: true, patron: '(nivel|level)\\D{0,15}\\b6\\b' },
+  { id: 112, nombre: 'Pase de nivel 10', diamantesNum: 0, precioUsdt: 0.47, precioSaldo: 153, textoDetalle: 'Nivel 10', unidad: 'Pase de nivel', imagen: '', extra: true, pase: true, patron: '(nivel|level)\\D{0,15}\\b10\\b' },
+  { id: 113, nombre: 'Pase de nivel 15', diamantesNum: 0, precioUsdt: 0.47, precioSaldo: 153, textoDetalle: 'Nivel 15', unidad: 'Pase de nivel', imagen: '', extra: true, pase: true, patron: '(nivel|level)\\D{0,15}\\b15\\b' },
+  { id: 114, nombre: 'Pase de nivel 20', diamantesNum: 0, precioUsdt: 0.47, precioSaldo: 153, textoDetalle: 'Nivel 20', unidad: 'Pase de nivel', imagen: '', extra: true, pase: true, patron: '(nivel|level)\\D{0,15}\\b20\\b' },
+  { id: 115, nombre: 'Pase de nivel 25', diamantesNum: 0, precioUsdt: 0.47, precioSaldo: 153, textoDetalle: 'Nivel 25', unidad: 'Pase de nivel', imagen: '', extra: true, pase: true, patron: '(nivel|level)\\D{0,15}\\b25\\b' },
+  { id: 116, nombre: 'Pase de nivel 30', diamantesNum: 0, precioUsdt: 0.79, precioSaldo: 257, textoDetalle: 'Nivel 30', unidad: 'Pase de nivel', imagen: '', extra: true, pase: true, patron: '(nivel|level)\\D{0,15}\\b30\\b' }
 ];
+// Los pases de nivel siempre existen aunque el CEO ya tenga guardada su lista de extras (si ya están, se respeta su precio/estado)
+function conPases(lista) {
+  const l = Array.isArray(lista) ? lista.slice() : [];
+  for (const p of PAQ_EXTRAS) if (p.pase && !l.some((x) => Number(x.id) === Number(p.id))) l.push(JSON.parse(JSON.stringify(p)));
+  return l;
+}
 function paquetesPedido(cfg, clave, ffid) {
-  const extras = clave === 'freefire' ? ((cfg && Array.isArray(cfg.paquetesExtras) && cfg.paquetesExtras.length) ? cfg.paquetesExtras : PAQ_EXTRAS) : [];
+  const extras = clave === 'freefire' ? conPases((cfg && Array.isArray(cfg.paquetesExtras) && cfg.paquetesExtras.length) ? cfg.paquetesExtras : PAQ_EXTRAS) : [];
   return paquetesDe(cfg, clave).concat(extras).concat(clave === 'freefire' ? ffidPkgs(ffid, null) : []);
 }
 
@@ -642,7 +654,8 @@ async function coItems(env, fresco) {
   try {
     const todos = []; let cursor = null;
     for (let i = 0; i < 40; i++) {
-      const r = await co(env, '/catalog?lang=es' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), { timeout: 15000 });
+      let r = await co(env, '/catalog?lang=es' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), { timeout: 15000 });
+      if (r.status !== 200 || !Array.isArray(r.data.items)) r = await co(env, '/catalog?lang=es' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), { timeout: 15000 }); // un reintento
       if (r.status !== 200 || !Array.isArray(r.data.items)) { const e = coError(r); throw new Error('catálogo Central One no disponible (' + r.status + (e.code ? ' ' + e.code : '') + ')'); }
       for (const p of r.data.items) todos.push(coCompactar(p));
       cursor = typeof r.data.next_cursor === 'string' && r.data.next_cursor ? r.data.next_cursor : null;
@@ -693,7 +706,7 @@ async function coCatalogo(env, code, fresco) {
 
 // "100+10 Diamantes" -> 110 ; "800 Robux" -> 800
 function claveNum(nombre) {
-  const txt = String(nombre || '').replace(/(\d)[.,](\d{3})/g, '$1$2');
+  const txt = String(nombre || '').replace(/\([^)]*\)/g, ' ').replace(/(\d)[.,](\d{3})/g, '$1$2'); // "110 Diamantes (100 + 10% de bono)" -> 110
   const n = txt.match(/\d+/g);
   if (!n) return null;
   return txt.includes('+') ? n.reduce((a, b) => a + Number(b), 0) : Number(n[0]);
@@ -807,6 +820,7 @@ async function coBuscarJugador(env, clave, id, server) {
       if (pl.error) { hayError = true; continue; }
       let r;
       try { r = await co(env, '/player/validate', { method: 'POST', body: { product_id: it.id, target_payload: pl.payload }, timeout: 12000 }); } catch (e) { hayError = true; continue; }
+      if (r.status >= 500) { try { r = await co(env, '/player/validate', { method: 'POST', body: { product_id: it.id, target_payload: pl.payload }, timeout: 6000 }); } catch (e) { /* se queda el primer error */ } }
       const d = r.data || {};
       const st = String(d.status || (d.result && d.result.status) || (d.validation && d.validation.status) || '').toLowerCase();
       const jug = d.player || (d.result && d.result.player) || (d.validation && d.validation.player) || {};
@@ -941,8 +955,9 @@ async function coPedirUnico(env, origen, cuerpo, forzar) {
     for (const cd of candidatos) { if (String(cd).includes('#')) continue; try { out.push(...(await coCatalogo(env, cd, fresco))); } catch (e) { /* esa familia no sirve */ } }
     return filtroZona(out);
   };
-  let entrada = emparejar(env, clave, pkg, await catZona(false));
-  if (!entrada) entrada = emparejar(env, clave, pkg, await catZona(true));
+  const soloID_ = (l) => (clave === 'roblox' ? l : l.filter((c) => c.p && c.p.rt)); // recarga directa por ID: nunca los PIN/códigos
+  let entrada = emparejar(env, clave, pkg, soloID_(await catZona(false)));
+  if (!entrada) entrada = emparejar(env, clave, pkg, soloID_(await catZona(true)));
   if (entrada && !zonaID && entrada.p && entrada.p.fid) code = entrada.p.fid;
   if (!entrada) {
     try {
@@ -953,7 +968,7 @@ async function coPedirUnico(env, origen, cuerpo, forzar) {
   if (!entrada) return { resultado: 'manual', mensaje: 'Sin equivalente en el catálogo de Central One' + (zonaID ? ' (Indonesia)' : ' (región LATAM/global)') + ' para "' + pkg.nombre + '"', def: true };
   // Registro: qué opciones había para este paquete y cuál se eligió (la más barata con stock)
   try {
-    const cat0 = await catZona(false);
+    const cat0 = soloID_(await catZona(false));
     const opc = cat0.filter((c) => claveNum(c.num || c.name) === Number(pkg.diamantesNum)).sort((a, b) => a.amount - b.amount);
     await logErr(env, 'opciones-paquete', pkg.nombre + ' | elegido ' + entrada.amount + ' (' + (entrada.rg || '-') + '/' + (entrada.mk || '-') + (entrada.is ? '' : ' SIN STOCK') + ') | opciones: ' + opc.map((c) => c.amount + (c.is ? '' : '(sin stock)') + '[' + (c.rg || '-') + '/' + (c.mk || '-') + ']').join(', ').slice(0, 220));
   } catch (e) { /* solo informativo */ }
