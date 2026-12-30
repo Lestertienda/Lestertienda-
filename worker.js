@@ -589,17 +589,26 @@ const PAQ_EXTRAS = [
   { id: 113, nombre: 'Pase de nivel 15', diamantesNum: 0, precioUsdt: 0.47, precioSaldo: 153, textoDetalle: 'Nivel 15', unidad: 'Pase de nivel', imagen: '', extra: true, pase: true, patron: '(nivel|level)\\D{0,15}\\b15\\b' },
   { id: 114, nombre: 'Pase de nivel 20', diamantesNum: 0, precioUsdt: 0.47, precioSaldo: 153, textoDetalle: 'Nivel 20', unidad: 'Pase de nivel', imagen: '', extra: true, pase: true, patron: '(nivel|level)\\D{0,15}\\b20\\b' },
   { id: 115, nombre: 'Pase de nivel 25', diamantesNum: 0, precioUsdt: 0.47, precioSaldo: 153, textoDetalle: 'Nivel 25', unidad: 'Pase de nivel', imagen: '', extra: true, pase: true, patron: '(nivel|level)\\D{0,15}\\b25\\b' },
-  { id: 116, nombre: 'Pase de nivel 30', diamantesNum: 0, precioUsdt: 0.79, precioSaldo: 257, textoDetalle: 'Nivel 30', unidad: 'Pase de nivel', imagen: '', extra: true, pase: true, patron: '(nivel|level)\\D{0,15}\\b30\\b' }
+  { id: 116, nombre: 'Pase de nivel 30', diamantesNum: 0, precioUsdt: 0.79, precioSaldo: 257, textoDetalle: 'Nivel 30', unidad: 'Pase de nivel', imagen: '', extra: true, pase: true, patron: '(nivel|level)\\D{0,15}\\b30\\b' },
+  { id: 121, nombre: '10 Fragmentos Evo Norte', diamantesNum: 0, precioUsdt: 0.5, precioSaldo: 162, textoDetalle: '10', unidad: 'Fragmentos Evo · Norte', imagen: '', extra: true, frag: true, patron: '^(?=.*(fragment|shard))(?=.*\\b10\\b)(?=.*norte)' },
+  { id: 122, nombre: '10 Fragmentos Evo Sur', diamantesNum: 0, precioUsdt: 0.5, precioSaldo: 162, textoDetalle: '10', unidad: 'Fragmentos Evo · Sur', imagen: '', extra: true, frag: true, patron: '^(?=.*(fragment|shard))(?=.*\\b10\\b)(?=.*sur)' },
+  { id: 123, nombre: '50 Fragmentos Evo Norte', diamantesNum: 0, precioUsdt: 2.2, precioSaldo: 715, textoDetalle: '50', unidad: 'Fragmentos Evo · Norte', imagen: '', extra: true, frag: true, patron: '^(?=.*(fragment|shard))(?=.*\\b50\\b)(?=.*norte)' },
+  { id: 124, nombre: '50 Fragmentos Evo Sur', diamantesNum: 0, precioUsdt: 2.2, precioSaldo: 715, textoDetalle: '50', unidad: 'Fragmentos Evo · Sur', imagen: '', extra: true, frag: true, patron: '^(?=.*(fragment|shard))(?=.*\\b50\\b)(?=.*sur)' },
+  { id: 125, nombre: '100 Fragmentos Evo Norte', diamantesNum: 0, precioUsdt: 4, precioSaldo: 1300, textoDetalle: '100', unidad: 'Fragmentos Evo · Norte', imagen: '', extra: true, frag: true, patron: '^(?=.*(fragment|shard))(?=.*\\b100\\b)(?=.*norte)' },
+  { id: 126, nombre: '100 Fragmentos Evo Sur', diamantesNum: 0, precioUsdt: 4, precioSaldo: 1300, textoDetalle: '100', unidad: 'Fragmentos Evo · Sur', imagen: '', extra: true, frag: true, patron: '^(?=.*(fragment|shard))(?=.*\\b100\\b)(?=.*sur)' }
 ];
 // Los pases de nivel siempre existen aunque el CEO ya tenga guardada su lista de extras (si ya están, se respeta su precio/estado)
 function conPases(lista) {
   const l = Array.isArray(lista) ? lista.slice() : [];
-  for (const p of PAQ_EXTRAS) if (p.pase && !l.some((x) => Number(x.id) === Number(p.id))) l.push(JSON.parse(JSON.stringify(p)));
+  for (const p of PAQ_EXTRAS) if ((p.pase || p.frag) && !l.some((x) => Number(x.id) === Number(p.id))) l.push(JSON.parse(JSON.stringify(p)));
   return l;
 }
 function paquetesPedido(cfg, clave, ffid) {
   const extras = clave === 'freefire' ? conPases((cfg && Array.isArray(cfg.paquetesExtras) && cfg.paquetesExtras.length) ? cfg.paquetesExtras : PAQ_EXTRAS) : [];
-  return paquetesDe(cfg, clave).concat(extras).concat(clave === 'freefire' ? ffidPkgs(ffid, null) : []);
+  const lista = paquetesDe(cfg, clave).concat(extras).concat(clave === 'freefire' ? ffidPkgs(ffid, null) : []);
+  // Pases y fragmentos guardados desde el panel (sin patrón) recuperan su patrón de búsqueda en el proveedor
+  for (const p of lista) if ((p.pase || p.frag) && !p.patron) { const b = PAQ_EXTRAS.find((x) => Number(x.id) === Number(p.id)); if (b) p.patron = b.patron; }
+  return lista;
 }
 
 let coTablasListas = false;
@@ -720,7 +729,7 @@ function emparejar(env, clave, pkg, catalogo) {
   } catch (e) { /* CO_MAPA mal escrito: se ignora */ }
   if (pkg.patron) { // membresías / pase: se buscan por nombre
     let re; try { re = new RegExp(pkg.patron, 'i'); } catch (e) { return null; }
-    let l = catalogo.filter((c) => re.test(c.name));
+    let l = catalogo.filter((c) => re.test(c.name + ' ' + (c.rg || '') + ' ' + (c.mk || '')));
     if (!/lite/i.test(String(pkg.patron))) l = l.filter((c) => !/lite/i.test(c.name)); // nunca entregar la versión Lite por la completa
     return l.length ? coElegir(l) : null;
   }
@@ -1192,6 +1201,34 @@ async function coRevisarSaldo(env) {
   await coCambiarAgotado(env, false);
   await env.DB.prepare('DELETE FROM kv WHERE k = ?').bind('g2_sin_saldo').run();
   await tgTexto(env, '✅ Saldo de Central One repuesto (' + saldo + '). Las ofertas de los juegos volvieron a estar disponibles.');
+}
+
+
+// Pases de nivel y fragmentos: se dan de alta en la config y se AGOTAN/REACTIVAN solos según el stock del proveedor
+async function coSyncOfertas(env) {
+  const cand = (await coCandidatos(env, 'freefire')).filter((c) => !String(c).includes('#'));
+  let cat = [];
+  for (const cd of cand) { try { cat.push(...(await coCatalogo(env, cd, false))); } catch (e) { /* esa familia no responde */ } }
+  if (!cat.length) return; // sin datos del proveedor: no se toca nada
+  cat = cat.filter((c) => c.p && c.p.rt && !COZ_MALA.test([c.rg, c.mk, c.p && c.p.fn, c.name].join(' ')));
+  const lat = cat.filter((c) => /latam|latin/i.test([c.rg, c.mk, c.p && c.p.fn, c.name].join(' ')));
+  if (lat.length) cat = lat;
+  const ok = await editarKv(env, 'config', (cfg) => {
+    cfg = cfg && typeof cfg === 'object' ? cfg : {};
+    const arr = paquetesDe(cfg, 'freefire');
+    let cambio = false;
+    for (const p of PAQ_EXTRAS) if ((p.pase || p.frag) && !arr.some((x) => Number(x.id) === Number(p.id))) { const n = JSON.parse(JSON.stringify(p)); n.imagen = n.frag ? 'x/frag-' + n.textoDetalle + '.webp' : 'x/pase-n' + String(n.nombre).replace(/\D+/g, '') + '.webp'; delete n.patron; n.patron = p.patron; arr.push(n); cambio = true; }
+    for (const p of arr) {
+      if (!(p.pase || p.frag) || !p.patron) continue;
+      const e = emparejar(env, 'freefire', p, cat);
+      const sin = !e || !e.is;
+      if (sin) { if (!p.agotado) { p.agotado = true; p.agotadoAuto = true; cambio = true; } }
+      else if (p.agotadoAuto) { p.agotado = false; delete p.agotadoAuto; cambio = true; }
+    }
+    cfg.paquetesDiamantes = arr;
+    return cambio ? cfg : null;
+  });
+  if (ok) await marcarCambio(env);
 }
 
 // ---------- Firma del webhook ----------
@@ -3672,6 +3709,7 @@ export default {
       try { await revProcesar(env); } catch (e) {}
       try { await rbxCron(env); } catch (e) {}
       try { await coRevisarSaldo(env); } catch (e) {}
+      try { if (new Date(event.scheduledTime).getUTCMinutes() % 5 === 0) await coSyncOfertas(env); } catch (e) {}
       try { await coCola(env); } catch (e) {}
       try { await coRespaldo(env); } catch (e) {}
       try { await saldoConciliar(env); } catch (e) {}
