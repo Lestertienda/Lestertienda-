@@ -2830,6 +2830,13 @@ const RBX_REGIONES = [
   { id: 'EU', nombre: 'Europa', bandera: '🇪🇺', estado: 'proximamente' },
   { id: 'MY', nombre: 'Malasia', bandera: '🇲🇾', estado: 'proximamente' },
   { id: 'ID', nombre: 'Indonesia', bandera: '🇮🇩', estado: 'proximamente' },
+  // Google Play (se muestran solo en su propia pantalla: /api/rbx/catalogo?m=google)
+  { id: 'GP_US', nombre: 'Estados Unidos', bandera: '🇺🇸', estado: 'activo', m: 'google' },
+  { id: 'GP_EU', nombre: 'Europa', bandera: '🇪🇺', estado: 'proximamente', m: 'google' },
+  { id: 'GP_UK', nombre: 'Reino Unido', bandera: '🇬🇧', estado: 'proximamente', m: 'google' },
+  { id: 'GP_MX', nombre: 'México', bandera: '🇲🇽', estado: 'proximamente', m: 'google' },
+  { id: 'GP_BR', nombre: 'Brasil', bandera: '🇧🇷', estado: 'proximamente', m: 'google' },
+  { id: 'GP_CA', nombre: 'Canadá', bandera: '🇨🇦', estado: 'proximamente', m: 'google' },
 ];
 // r = región, n = nombre visible, pid = número de producto en Central One, tit = título exacto en Central One (se comprueba antes de comprar), lt = precio en ORO LT
 const RBX_ITEMS = [
@@ -2855,6 +2862,15 @@ const RBX_ITEMS = [
   { r: 'AE', n: '50 USD', lt: 20 },
   { r: 'AE', n: '150 AED', lt: 45 },
   { r: 'AE', n: '200 AED', lt: 55.55 },
+  { r: 'GP_US', rr: 'US', m: 'google', n: '$5', lt: 3.72 },
+  { r: 'GP_US', rr: 'US', m: 'google', n: '$10', lt: 8 },
+  { r: 'GP_US', rr: 'US', m: 'google', n: '$15', lt: 12 },
+  { r: 'GP_US', rr: 'US', m: 'google', n: '$25', lt: 19 },
+  { r: 'GP_US', rr: 'US', m: 'google', n: '$50', lt: 53 },
+  { r: 'GP_US', rr: 'US', m: 'google', n: '$75', lt: 76 },
+  { r: 'GP_US', rr: 'US', m: 'google', n: '$100', lt: 101 },
+  { r: 'GP_US', rr: 'US', m: 'google', n: '$150', lt: 160 },
+  { r: 'GP_US', rr: 'US', m: 'google', n: '$200', lt: 220 },
 ].map((i) => ({ ...i, k: i.r + ':' + i.n }));
 const rbxNorm = (t) => String(t || '').replace(/\s+/g, ' ').trim().toLowerCase();
 
@@ -2879,12 +2895,13 @@ function rbxEmparejar(item, todos, mapa) {
   const cand = todos.filter((p) => {
     if (!coActivo(p) || !(Number(p.pr) > 0)) return false;
     const txt = (p.dn + ' ' + p.fn).replace(/(\d)[.,](\d{3})/g, '$1$2');
-    if (!/roblox/i.test(txt)) return false;
+    if (!(item.m === 'google' ? /google\s*play/i : /roblox/i).test(txt)) return false;
     if (!re.test(p.dn.replace(/(\d)[.,](\d{3})/g, '$1$2'))) return false;
     if (!new RegExp(unidad, 'i').test(txt)) return false;
     const reg = p.rg + ' ' + p.mk + ' ' + p.dn;
-    if (item.r === 'GLOBAL') return /global/i.test(reg) || !Object.keys(RBX_REG_RE).filter((x) => x !== 'GLOBAL').some((x) => RBX_REG_RE[x].test(reg));
-    return RBX_REG_RE[item.r] ? RBX_REG_RE[item.r].test(reg) : false;
+    const rk = item.rr || item.r;
+    if (rk === 'GLOBAL') return /global/i.test(reg) || !Object.keys(RBX_REG_RE).filter((x) => x !== 'GLOBAL').some((x) => RBX_REG_RE[x].test(reg));
+    return RBX_REG_RE[rk] ? RBX_REG_RE[rk].test(reg) : false;
   });
   return cand.length ? cand.slice().sort((a, b) => (b.is ? 1 : 0) - (a.is ? 1 : 0) || Number(a.pr) - Number(b.pr))[0] : null;
 }
@@ -2910,10 +2927,10 @@ function rbxItemInfo(item, prod) {
   const sinStock = !!prod && (!pr || pr.stock === 0);
   return { pr, tituloOk, sinStock };
 }
-async function rbxVista(env, prod) {
+async function rbxVista(env, prod, marca) {
   const cfg = (await leerKv(env, 'rbx')) || {};
   const ESTADOS = ['activo', 'agotado', 'proximamente'];
-  return RBX_REGIONES.map((R) => {
+  return RBX_REGIONES.filter((R) => marca === 'todas' || (R.m || 'roblox') === (marca || 'roblox')).map((R) => {
     const rv = cfg.reg && cfg.reg[R.id] && ESTADOS.includes(cfg.reg[R.id].estado) ? cfg.reg[R.id].estado : R.estado;
     const items = [];
     for (const i of RBX_ITEMS.filter((x) => x.r === R.id)) {
@@ -3085,7 +3102,7 @@ async function rutaRbx(req, env, url) {
   await rbxTabla(env);
   if (ruta === '/api/rbx/catalogo' && req.method === 'GET') {
     const prod = await rbxProductos(env, false);
-    return json({ regiones: await rbxVista(env, prod) });
+    return json({ regiones: await rbxVista(env, prod, url.searchParams.get('m') === 'google' ? 'google' : 'roblox') });
   }
   let c; try { c = await req.json(); } catch (e) { return json({ mensaje: 'JSON no válido' }, 400); }
 
@@ -3104,7 +3121,7 @@ async function rutaRbx(req, env, url) {
 
     const prod = await rbxProductos(env, true);
     if (!prod) return json({ mensaje: 'No se pudo consultar el stock. Intenta de nuevo en unos segundos.' }, 503);
-    const regs = await rbxVista(env, prod);
+    const regs = await rbxVista(env, prod, 'todas');
     const R = regs.find((x) => x.id === item.r), it = R && R.items.find((x) => x.k === item.k);
     if (!R || R.estado === 'proximamente') return json({ mensaje: 'Esta región llega pronto' }, 409);
     if (R.estado === 'agotado' || !it || it.estado === 'agotado') return json({ mensaje: 'Agotado por ahora' }, 409);
