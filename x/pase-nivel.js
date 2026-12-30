@@ -2,7 +2,7 @@
 (function(){
 var PASES=[[111,6,0.30],[112,10,0.47],[113,15,0.47],[114,20,0.47],[115,25,0.47],[116,30,0.79]];
 var FRAG=[[121,10,'Norte',0.5],[122,10,'Sur',0.5],[123,50,'Norte',2.2],[124,50,'Sur',2.2],[125,100,'Norte',4],[126,100,'Sur',4]];
-var css='#ff-tabs{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;scrollbar-width:none}#ff-tabs::-webkit-scrollbar{display:none}#ff-tabs button{flex:1 1 auto;min-width:0;white-space:nowrap;padding-left:12px!important;padding-right:12px!important}'+
+var css='#ff-tabs{display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;scrollbar-width:none}#ff-tabs::-webkit-scrollbar{display:none}html:not(#x):not(#y) #ff-tabs button{flex:0 0 auto!important;min-width:0!important;width:auto!important;white-space:nowrap!important;padding:0 16px!important;font-size:13.5px!important;height:42px!important;overflow:visible!important}'+
 '#contenedor-grid-paquetes[data-tab=p] .diamond-card:not([data-g=p]){display:none!important}'+
 '#contenedor-grid-paquetes[data-tab=f] .diamond-card:not([data-g=f]){display:none!important}'+
 '#contenedor-grid-paquetes[data-tab=d] .diamond-card[data-g=p],#contenedor-grid-paquetes[data-tab=e] .diamond-card[data-g=p],#contenedor-grid-paquetes[data-tab=f] .diamond-card[data-g=p],#contenedor-grid-paquetes[data-tab=d] .diamond-card[data-g=f],#contenedor-grid-paquetes[data-tab=e] .diamond-card[data-g=f],#contenedor-grid-paquetes[data-tab=p] .diamond-card[data-g=f]{display:none!important}'+
