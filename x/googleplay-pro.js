@@ -7,7 +7,7 @@ function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){retur
 function av(t){try{aviso(t,'',2800)}catch(e){try{mostrarNotificacion(t)}catch(x){alert(t)}}}
 function fm(n){return (Number(n)||0).toFixed(2)}
 function saldo(){var u=U();return u?(u.balanceUSDT!==undefined?u.balanceUSDT:(u.balance||0)):0}
-var COIN='<span class="lt-coin" style="width:18px;height:18px;margin:0;flex-shrink:0"></span>';
+var COIN='<img src="x/coin-lt.webp" alt="" style="width:18px;height:18px;object-fit:contain;flex-shrink:0;display:inline-block">';
 var css=[
 '#seccion-googleplay,#seccion-googleplay *,#gp-res,#gp-res *,#gp-sh,#gp-sh *,.gp-t,.gp-t *{font-family:inherit!important}',
 '#seccion-googleplay{padding-bottom:30px}',
@@ -180,14 +180,14 @@ function tarjeta(){
  try{var g=document.getElementById('gift-grid');if(!g||g.querySelector('[data-gp]'))return;
   var rb=g.querySelector('.lg-card');if(!rb)return;
   var c=rb.cloneNode(true);c.setAttribute('data-gp','1');c.removeAttribute('onclick');c.onclick=abrir;
-  var im=c.querySelector('img');if(im){im.setAttribute('alt','Google Play');im.removeAttribute('data-ltg');im.src='x/gc-gplay.webp'}
+  var im=c.querySelector('img');if(im){im.setAttribute('alt','Google Play');im.removeAttribute('data-ltg');im.src='x/gl-gplay.webp'}
   Array.prototype.forEach.call(c.querySelectorAll('*'),function(e){if(e.children.length===0&&/roblox/i.test(e.textContent))e.textContent='Google Play'});
   g.appendChild(c)}catch(e){}
 }
 function init(){
  var base=document.getElementById('seccion-inicio');
  sec=document.createElement('div');sec.id='seccion-googleplay';sec.className='vista-sec';sec.style.display='none';
- if(base&&base.parentNode)base.parentNode.appendChild(sec);else document.body.appendChild(sec);
+ if(base&&base.parentNode){var ft=base.parentNode.querySelector('.footer-legal-container');if(ft&&ft.parentNode===base.parentNode)base.parentNode.insertBefore(sec,ft);else base.parentNode.appendChild(sec)}else document.body.appendChild(sec);
  res=document.createElement('div');res.id='gp-res';document.body.appendChild(res);
  sh=document.createElement('div');sh.id='gp-sh';document.body.appendChild(sh);
  sh.addEventListener('click',function(e){if(e.target===sh)sh.classList.remove('on')});
