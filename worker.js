@@ -1531,10 +1531,10 @@ const RUL_JUEGOS = { freefire: 'Free Fire', blood: 'Blood Strike', arenabreakout
 const RUL_PRECIOS = { 1: 0.8, 2: 1.9, 3: 2.5, 10: 9.6 };
 // w = peso (suma 100). Los paquetes (p1..p4) son los 4 primeros del juego elegido.
 const RUL_PREMIOS = [
-  { k: 'lt001', t: 'oro', v: 0.01, w: 36.5 }, { k: 'lt005', t: 'oro', v: 0.05, w: 22 }, { k: 'lt010', t: 'oro', v: 0.10, w: 12 }, { k: 'lt015', t: 'oro', v: 0.15, w: 7 },
+  { k: 'lt001', t: 'oro', v: 0.01, w: 40.2 }, { k: 'lt005', t: 'oro', v: 0.05, w: 24 }, { k: 'lt010', t: 'oro', v: 0.10, w: 13 }, { k: 'lt015', t: 'oro', v: 0.15, w: 7.5 },
   { k: 'lt020', t: 'oro', v: 0.20, w: 3.5 }, { k: 'lt050', t: 'oro', v: 0.50, w: 1.5 },
-  { k: 'g1', t: 'giro', v: 1, w: 8 }, { k: 'g2', t: 'giro', v: 2, w: 2 },
-  { k: 'p1', t: 'pkg', i: 0, w: 4.5 }, { k: 'p2', t: 'pkg', i: 1, w: 1.8 }, { k: 'p3', t: 'pkg', i: 2, w: 0.8 }, { k: 'p4', t: 'pkg', i: 3, w: 0.4 }
+  { k: 'g1', t: 'giro', v: 1, w: 7 }, { k: 'g2', t: 'giro', v: 2, w: 1.5 },
+  { k: 'p1', t: 'pkg', i: 0, w: 1.2 }, { k: 'p2', t: 'pkg', i: 1, w: 0.4 }, { k: 'p3', t: 'pkg', i: 2, w: 0.15 }, { k: 'p4', t: 'pkg', i: 3, w: 0.05 }
 ];
 function rulAzar() { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; }
 function rulElegir(lista) {
@@ -1548,6 +1548,12 @@ async function rulTabla(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS ruleta_u (correo TEXT PRIMARY KEY, giros INTEGER DEFAULT 0, dia TEXT)').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS ruleta_giros (id TEXT PRIMARY KEY, correo TEXT, juego TEXT, premio TEXT, valor REAL, nombre TEXT, estado TEXT, ts INTEGER, rec TEXT)').run();
 }
+async function rulSaldo(env, correo) {
+  const l = await leerKv(env, 'usuarios');
+  const u = Array.isArray(l) ? l.find((x) => rl(x.correo) === correo) : null;
+  return u ? (u.balanceUSDT === undefined ? Number(u.balance || 0) : Number(u.balanceUSDT || 0)) : 0;
+}
+async function rulActiva(env) { const c = await leerKv(env, 'ruleta_cfg'); return !!(c && c.activa === true); }
 async function rulPaquetes(env, clave) {
   const cfg = await leerKv(env, 'config');
   return paquetesDe(cfg, clave).filter((p) => !p.pase && !p.frag && !p.agotado && Number(p.diamantesNum) > 0).slice(0, 4);
@@ -1589,7 +1595,15 @@ async function rutaRuleta(req, env, ruta, url, ctx) {
   await rulTabla(env);
   await env.DB.prepare('INSERT OR IGNORE INTO ruleta_u (correo, giros, dia) VALUES (?, 0, NULL)').bind(cl.correo).run();
   const g = await gateDatos(env);
-  const bloqueado = (g.mant && g.mant.on && cl.correo !== adminCorreo(env)) ? 'La tienda está en mantenimiento' : ((g.c.includes(cl.correo) || g.u.includes(rl(cl.nombre))) ? 'Cuenta bloqueada' : '');
+  const esAdm = cl.correo === adminCorreo(env);
+  const activa = await rulActiva(env);
+  const bloqueado = (g.mant && g.mant.on && !esAdm) ? 'La tienda está en mantenimiento' : ((g.c.includes(cl.correo) || g.u.includes(rl(cl.nombre))) ? 'Cuenta bloqueada' : ((!activa && !esAdm && ruta !== '/api/ruleta/estado') ? 'La ruleta llega pronto' : ''));
+
+  if (ruta === '/api/ruleta/admin') {
+    if (!esAdm) return json({ mensaje: 'Solo el CEO' }, 403);
+    if (typeof c.activa === 'boolean') await guardarKv(env, 'ruleta_cfg', { activa: c.activa });
+    return json({ ok: true, activa: await rulActiva(env) });
+  }
 
   if (ruta === '/api/ruleta/estado') {
     // 1 giro gratis por día si hizo 2 recargas de juegos completadas ese día
@@ -1618,7 +1632,7 @@ async function rutaRuleta(req, env, ruta, url, ctx) {
       const ps = await rulPaquetes(env, k);
       juegos[k] = { nombre: RUL_JUEGOS[k], paquetes: ps.map((p) => ({ id: p.id, nombre: p.nombre, cantidad: p.diamantesNum, imagen: p.imagen || '', ik: p.ik === undefined ? null : p.ik })) };
     }
-    return json({ ok: true, giros: u ? u.giros : 0, regalo, recargasHoy: hoyN, precios: RUL_PRECIOS, juegos,
+    return json({ ok: true, activa, prueba: esAdm && !activa, saldo: await rulSaldo(env, cl.correo), giros: u ? u.giros : 0, regalo, recargasHoy: hoyN, precios: RUL_PRECIOS, juegos,
       pendientes: filas.filter((f) => f.estado === 'reclamar').map((f) => ({ id: f.id, juego: f.juego, nombre: f.nombre, ts: f.ts })),
       historial: filas.slice(0, 10).map((f) => ({ nombre: f.nombre, estado: f.estado, ts: f.ts })) });
   }
@@ -1643,7 +1657,7 @@ async function rutaRuleta(req, env, ruta, url, ctx) {
     if (!r.meta || r.meta.changes !== 1) { await rulSumarOro(env, cl.correo, precio); return json({ mensaje: 'No se pudo agregar los giros. Se devolvió tu ORO LT.' }, 503); }
     try { await marcarCambio(env); } catch (e) {}
     const u = await env.DB.prepare('SELECT giros FROM ruleta_u WHERE correo = ?').bind(cl.correo).first();
-    return json({ ok: true, giros: u.giros, pagado: precio });
+    return json({ ok: true, giros: u.giros, pagado: precio, saldo: await rulSaldo(env, cl.correo) });
   }
 
   if (ruta === '/api/ruleta/girar') {
@@ -1651,7 +1665,9 @@ async function rutaRuleta(req, env, ruta, url, ctx) {
     const clave = String(c.juego || '');
     if (!RUL_JUEGOS[clave]) return json({ mensaje: 'Elige un juego' }, 400);
     const pk = await rulPaquetes(env, clave);
-    const disp = RUL_PREMIOS.filter((p) => p.t !== 'pkg' || pk[p.i]);
+    let ganoPkg = 0;
+    try { const q = await env.DB.prepare("SELECT COUNT(*) AS n FROM ruleta_giros WHERE correo = ? AND premio LIKE 'p%' AND ts > ?").bind(cl.correo, Date.now() - 24 * 3600 * 1000).first(); ganoPkg = q ? q.n : 0; } catch (e) {}
+    const disp = RUL_PREMIOS.filter((p) => p.t !== 'pkg' || (pk[p.i] && ganoPkg < 1));
     const gasto = await env.DB.prepare('UPDATE ruleta_u SET giros = giros - 1 WHERE correo = ? AND giros > 0').bind(cl.correo).run();
     if (!gasto.meta || gasto.meta.changes !== 1) return json({ mensaje: 'No tienes giros' }, 409);
     const dev = () => env.DB.prepare('UPDATE ruleta_u SET giros = giros + 1 WHERE correo = ?').bind(cl.correo).run();
@@ -1673,7 +1689,7 @@ async function rutaRuleta(req, env, ruta, url, ctx) {
       await env.DB.prepare('UPDATE ruleta_u SET giros = giros + ? WHERE correo = ?').bind(p.v, cl.correo).run();
     }
     const u = await env.DB.prepare('SELECT giros FROM ruleta_u WHERE correo = ?').bind(cl.correo).first();
-    return json({ ok: true, id, premio: { k: p.k, tipo: p.t, valor: p.v || null, nombre, juego: clave, paquete: p.t === 'pkg' ? { id: pk[p.i].id, nombre: pk[p.i].nombre, cantidad: pk[p.i].diamantesNum, ik: pk[p.i].ik === undefined ? null : pk[p.i].ik, imagen: pk[p.i].imagen || '' } : null }, giros: u ? u.giros : 0 });
+    return json({ ok: true, id, premio: { k: p.k, tipo: p.t, valor: p.v || null, nombre, juego: clave, paquete: p.t === 'pkg' ? { id: pk[p.i].id, nombre: pk[p.i].nombre, cantidad: pk[p.i].diamantesNum, ik: pk[p.i].ik === undefined ? null : pk[p.i].ik, imagen: pk[p.i].imagen || '' } : null }, giros: u ? u.giros : 0, saldo: await rulSaldo(env, cl.correo) });
   }
 
   if (ruta === '/api/ruleta/reclamar') {
