@@ -15,7 +15,8 @@ G+'.selected,'+G+'.active,'+G+'.sel{background:linear-gradient(180deg,#3b92ff 0%
 G+'.selected .gp-p,'+G+'.selected .gp-u,'+G+'.active .gp-p,'+G+'.active .gp-u{color:#fff!important}',
 G+'.selected::after,'+G+'.active::after{display:block!important;content:""!important;position:absolute!important;top:6px;right:18px;left:auto!important;bottom:auto!important;width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.3) url("data:image/svg+xml;utf8,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27white%27 stroke-width=%273.4%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M5 12.5l4.5 4.5L19 7.5%27/%3E%3C/svg%3E") center/11px no-repeat!important;clip-path:none!important;box-shadow:none!important;border:0!important}',
 G+'.agotado,'+G+'.off{opacity:.45;filter:grayscale(1)!important}',
-'.lg-card .lg-img img{object-position:center 35%!important;object-fit:cover!important;width:100%!important;height:100%!important}'
+'.lg-card .lg-img img{object-position:center 35%!important;object-fit:cover!important;width:100%!important;height:100%!important}',
+'html:not(#x):not(#y) .diamonds-grid:not(#contenedor-grid-paquetes) .diamond-card[data-k]:not(.gp-t){visibility:hidden!important}'
 ].join('\n');
 var st=document.createElement('style');st.textContent=css;document.head.appendChild(st);
 var PORT={roblox:'x/gl-roblox.webp',google:'x/gl-gplay.webp','google play':'x/gl-gplay.webp'};
@@ -28,7 +29,7 @@ function portadas(){
 var COIN='<img src="x/coin-lt.webp" alt="" style="width:18px;height:18px;object-fit:contain;flex-shrink:0;display:inline-block">';
 function tiles(){
  try{document.querySelectorAll('.diamonds-grid:not(#contenedor-grid-paquetes) .diamond-card[data-k]').forEach(function(c){
-  if(c.querySelector('.gp-n'))return;
+  if(c.querySelector('.gp-n')&&!c.querySelector('.dc-qty'))return;
   var q=c.querySelector('.dc-qty'),u=c.querySelector('.dc-unit'),p=c.querySelector('.diamond-price');
   if(!q||!p)return;
   var qt=q.textContent.trim(),ut=u?u.textContent.trim():'',m=(p.textContent.match(/\d+(?:[.,]\d+)?/)||[''])[0];
@@ -40,7 +41,7 @@ function tiles(){
   c.innerHTML='';c.appendChild(h);c.appendChild(un);c.appendChild(pr);
  })}catch(e){}
 }
-var t=null;function ag(){if(t)return;t=setTimeout(function(){t=null;portadas();tiles()},80)}
+var t=null;function ag(){tiles();if(t)return;t=setTimeout(function(){t=null;portadas()},120)}
 function init(){portadas();tiles();try{new MutationObserver(ag).observe(document.body,{childList:true,subtree:true})}catch(e){setInterval(function(){portadas();tiles()},1500)}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();

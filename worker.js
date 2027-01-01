@@ -1525,6 +1525,198 @@ async function rutaCanje(req, env, ruta) {
   return json({ mensaje: 'Ruta no válida' }, 404);
 }
 
+
+// ===== Ruleta de giros =====
+const RUL_JUEGOS = { freefire: 'Free Fire', blood: 'Blood Strike', arenabreakout: 'Arena Breakout', mobilelegends: 'Mobile Legends' };
+const RUL_PRECIOS = { 1: 0.8, 2: 1.9, 3: 2.5, 10: 9.6 };
+// w = peso (suma 100). Los paquetes (p1..p4) son los 4 primeros del juego elegido.
+const RUL_PREMIOS = [
+  { k: 'lt001', t: 'oro', v: 0.01, w: 36.5 }, { k: 'lt005', t: 'oro', v: 0.05, w: 22 }, { k: 'lt010', t: 'oro', v: 0.10, w: 12 }, { k: 'lt015', t: 'oro', v: 0.15, w: 7 },
+  { k: 'lt020', t: 'oro', v: 0.20, w: 3.5 }, { k: 'lt050', t: 'oro', v: 0.50, w: 1.5 },
+  { k: 'g1', t: 'giro', v: 1, w: 8 }, { k: 'g2', t: 'giro', v: 2, w: 2 },
+  { k: 'p1', t: 'pkg', i: 0, w: 4.5 }, { k: 'p2', t: 'pkg', i: 1, w: 1.8 }, { k: 'p3', t: 'pkg', i: 2, w: 0.8 }, { k: 'p4', t: 'pkg', i: 3, w: 0.4 }
+];
+function rulAzar() { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] / 4294967296; }
+function rulElegir(lista) {
+  const tot = lista.reduce((s, p) => s + p.w, 0);
+  let x = rulAzar() * tot;
+  for (const p of lista) { x -= p.w; if (x < 0) return p; }
+  return lista[0];
+}
+function rulDia(t) { try { return new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Havana' }); } catch (e) { return new Date(t - 5 * 3600000).toISOString().slice(0, 10); } }
+async function rulTabla(env) {
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS ruleta_u (correo TEXT PRIMARY KEY, giros INTEGER DEFAULT 0, dia TEXT)').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS ruleta_giros (id TEXT PRIMARY KEY, correo TEXT, juego TEXT, premio TEXT, valor REAL, nombre TEXT, estado TEXT, ts INTEGER, rec TEXT)').run();
+}
+async function rulPaquetes(env, clave) {
+  const cfg = await leerKv(env, 'config');
+  return paquetesDe(cfg, clave).filter((p) => !p.pase && !p.frag && !p.agotado && Number(p.diamantesNum) > 0).slice(0, 4);
+}
+// recargas de juegos completadas hoy (hora de Cuba), sin contar premios
+async function rulRecargasHoy(env, correo) {
+  const sol = await leerKv(env, 'solicitudes');
+  if (!sol || !Array.isArray(sol.recargas)) return 0;
+  const hoy = rulDia(Date.now());
+  const OK = /^(completad[oa]|entregad[oa]|aprobad[oa])$/i;
+  let n = 0;
+  for (const r of sol.recargas) {
+    if (String(r.correo || '').toLowerCase().trim() !== correo) continue;
+    if (r.moneda === 'pase' || r.recompensa) continue;
+    if (!OK.test(String(r.estado || '').trim())) continue;
+    if (r.g2Provisional) { const t = Date.parse(r.fecha || ''); if (!(t && Date.now() - t > 6 * 3600 * 1000)) continue; }
+    const t = Date.parse(r.fecha || ''); if (!t || rulDia(t) !== hoy) continue;
+    n++;
+  }
+  return n;
+}
+async function rulSumarOro(env, correo, monto) {
+  return editarKv(env, 'usuarios', (lista) => {
+    if (!Array.isArray(lista)) return null;
+    const u = lista.find((x) => rl(x.correo) === correo);
+    if (!u) return null;
+    const antes = u.balanceUSDT === undefined ? (u.balance || 0) : u.balanceUSDT;
+    const nuevo = parseFloat((antes + monto).toFixed(3));
+    if (nuevo < -1e-9) return null;
+    u.balanceUSDT = nuevo; u.balance = nuevo;
+    return lista;
+  });
+}
+async function rutaRuleta(req, env, ruta, url, ctx) {
+  if (req.method !== 'POST') return json({ mensaje: 'Método no permitido' }, 405);
+  let c; try { c = await req.json(); } catch (e) { return json({ mensaje: 'JSON no válido' }, 400); }
+  const cl = await authUsr(req, env, c);
+  if (!cl) return json({ mensaje: 'Sesión no válida' }, 401);
+  await rulTabla(env);
+  await env.DB.prepare('INSERT OR IGNORE INTO ruleta_u (correo, giros, dia) VALUES (?, 0, NULL)').bind(cl.correo).run();
+  const g = await gateDatos(env);
+  const bloqueado = (g.mant && g.mant.on && cl.correo !== adminCorreo(env)) ? 'La tienda está en mantenimiento' : ((g.c.includes(cl.correo) || g.u.includes(rl(cl.nombre))) ? 'Cuenta bloqueada' : '');
+
+  if (ruta === '/api/ruleta/estado') {
+    // 1 giro gratis por día si hizo 2 recargas de juegos completadas ese día
+    let regalo = false;
+    try {
+      if ((await rulRecargasHoy(env, cl.correo)) >= 2) {
+        const hoy = rulDia(Date.now());
+        const r = await env.DB.prepare('UPDATE ruleta_u SET giros = giros + 1, dia = ? WHERE correo = ? AND (dia IS NULL OR dia != ?)').bind(hoy, cl.correo, hoy).run();
+        regalo = !!(r.meta && r.meta.changes === 1);
+      }
+    } catch (e) {}
+    // premios en proceso: si el pedido se canceló, vuelve a quedar por reclamar
+    const filas = (await env.DB.prepare("SELECT id, juego, premio, valor, nombre, estado, ts, rec FROM ruleta_giros WHERE correo = ? ORDER BY ts DESC LIMIT 40").bind(cl.correo).all()).results || [];
+    const sol = await leerKv(env, 'solicitudes');
+    for (const f of filas) {
+      if (f.estado !== 'proceso' || !f.rec) continue;
+      let ids = []; try { ids = JSON.parse(f.rec); } catch (e) {}
+      const rs = (sol && Array.isArray(sol.recargas)) ? sol.recargas.filter((r) => ids.includes(String(r.id))) : [];
+      if (rs.length && rs.every((r) => r.estado === 'Completado')) { f.estado = 'entregado'; await env.DB.prepare("UPDATE ruleta_giros SET estado = 'entregado' WHERE id = ?").bind(f.id).run(); }
+      else if (rs.some((r) => r.estado === 'Cancelado')) { f.estado = 'reclamar'; await env.DB.prepare("UPDATE ruleta_giros SET estado = 'reclamar', rec = NULL WHERE id = ? AND estado = 'proceso'").bind(f.id).run(); }
+    }
+    const u = await env.DB.prepare('SELECT giros FROM ruleta_u WHERE correo = ?').bind(cl.correo).first();
+    const hoyN = await rulRecargasHoy(env, cl.correo);
+    const juegos = {};
+    for (const k of Object.keys(RUL_JUEGOS)) {
+      const ps = await rulPaquetes(env, k);
+      juegos[k] = { nombre: RUL_JUEGOS[k], paquetes: ps.map((p) => ({ id: p.id, nombre: p.nombre, cantidad: p.diamantesNum, imagen: p.imagen || '', ik: p.ik === undefined ? null : p.ik })) };
+    }
+    return json({ ok: true, giros: u ? u.giros : 0, regalo, recargasHoy: hoyN, precios: RUL_PRECIOS, juegos,
+      pendientes: filas.filter((f) => f.estado === 'reclamar').map((f) => ({ id: f.id, juego: f.juego, nombre: f.nombre, ts: f.ts })),
+      historial: filas.slice(0, 10).map((f) => ({ nombre: f.nombre, estado: f.estado, ts: f.ts })) });
+  }
+
+  if (ruta === '/api/ruleta/comprar') {
+    if (bloqueado) return json({ mensaje: bloqueado }, 403);
+    const n = Number(c.n), precio = RUL_PRECIOS[n];
+    if (!precio) return json({ mensaje: 'Paquete de giros no válido' }, 400);
+    let sinSaldo = false;
+    const ok = await editarKv(env, 'usuarios', (lista) => {
+      sinSaldo = false;
+      if (!Array.isArray(lista)) return null;
+      const u = lista.find((x) => rl(x.correo) === cl.correo);
+      if (!u) return null;
+      const antes = u.balanceUSDT === undefined ? (u.balance || 0) : u.balanceUSDT;
+      if (antes + 1e-9 < precio) { sinSaldo = true; return null; }
+      u.balanceUSDT = parseFloat((antes - precio).toFixed(3)); u.balance = u.balanceUSDT;
+      return lista;
+    });
+    if (!ok) return json({ mensaje: sinSaldo ? 'No tienes suficiente ORO LT' : 'No se pudo procesar. Intenta de nuevo.' }, sinSaldo ? 402 : 500);
+    const r = await env.DB.prepare('UPDATE ruleta_u SET giros = giros + ? WHERE correo = ?').bind(n, cl.correo).run();
+    if (!r.meta || r.meta.changes !== 1) { await rulSumarOro(env, cl.correo, precio); return json({ mensaje: 'No se pudo agregar los giros. Se devolvió tu ORO LT.' }, 503); }
+    try { await marcarCambio(env); } catch (e) {}
+    const u = await env.DB.prepare('SELECT giros FROM ruleta_u WHERE correo = ?').bind(cl.correo).first();
+    return json({ ok: true, giros: u.giros, pagado: precio });
+  }
+
+  if (ruta === '/api/ruleta/girar') {
+    if (bloqueado) return json({ mensaje: bloqueado }, 403);
+    const clave = String(c.juego || '');
+    if (!RUL_JUEGOS[clave]) return json({ mensaje: 'Elige un juego' }, 400);
+    const pk = await rulPaquetes(env, clave);
+    const disp = RUL_PREMIOS.filter((p) => p.t !== 'pkg' || pk[p.i]);
+    const gasto = await env.DB.prepare('UPDATE ruleta_u SET giros = giros - 1 WHERE correo = ? AND giros > 0').bind(cl.correo).run();
+    if (!gasto.meta || gasto.meta.changes !== 1) return json({ mensaje: 'No tienes giros' }, 409);
+    const dev = () => env.DB.prepare('UPDATE ruleta_u SET giros = giros + 1 WHERE correo = ?').bind(cl.correo).run();
+    const p = rulElegir(disp);
+    const id = 'RL-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+    let nombre = '';
+    if (p.t === 'oro') nombre = p.v.toFixed(2) + ' ORO LT';
+    else if (p.t === 'giro') nombre = '+' + p.v + (p.v === 1 ? ' giro' : ' giros');
+    else nombre = pk[p.i].nombre;
+    try {
+      await env.DB.prepare('INSERT INTO ruleta_giros (id, correo, juego, premio, valor, nombre, estado, ts, rec) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)')
+        .bind(id, cl.correo, clave, p.k, p.t === 'pkg' ? Number(pk[p.i].diamantesNum) : (p.v || 0), nombre, p.t === 'pkg' ? 'reclamar' : 'listo', Date.now()).run();
+    } catch (e) { await dev(); return json({ mensaje: 'No se pudo girar. Intenta de nuevo.' }, 503); }
+    if (p.t === 'oro') {
+      const ok = await rulSumarOro(env, cl.correo, p.v);
+      if (!ok) { await env.DB.prepare('DELETE FROM ruleta_giros WHERE id = ?').bind(id).run(); await dev(); return json({ mensaje: 'No se pudo acreditar. Intenta de nuevo.' }, 503); }
+      try { await marcarCambio(env); } catch (e) {}
+    } else if (p.t === 'giro') {
+      await env.DB.prepare('UPDATE ruleta_u SET giros = giros + ? WHERE correo = ?').bind(p.v, cl.correo).run();
+    }
+    const u = await env.DB.prepare('SELECT giros FROM ruleta_u WHERE correo = ?').bind(cl.correo).first();
+    return json({ ok: true, id, premio: { k: p.k, tipo: p.t, valor: p.v || null, nombre, juego: clave, paquete: p.t === 'pkg' ? { id: pk[p.i].id, nombre: pk[p.i].nombre, cantidad: pk[p.i].diamantesNum, ik: pk[p.i].ik === undefined ? null : pk[p.i].ik, imagen: pk[p.i].imagen || '' } : null }, giros: u ? u.giros : 0 });
+  }
+
+  if (ruta === '/api/ruleta/reclamar') {
+    if (bloqueado) return json({ mensaje: bloqueado }, 403);
+    const f = await env.DB.prepare('SELECT * FROM ruleta_giros WHERE id = ? AND correo = ?').bind(String(c.id || ''), cl.correo).first();
+    if (!f || f.estado !== 'reclamar') return json({ mensaje: 'Este premio ya fue reclamado o no existe' }, 409);
+    const clave = f.juego;
+    if (!RUL_JUEGOS[clave]) return json({ mensaje: 'Premio no válido' }, 400);
+    const jugador = String(c.idJugador || '').trim();
+    const server = String(c.server || '').trim();
+    if (!/^[0-9]{1,25}$/.test(jugador)) return json({ mensaje: 'ID de jugador no válido' }, 400);
+    if (clave === 'mobilelegends' && !/^[0-9]{1,12}$/.test(server)) return json({ mensaje: 'Escribe el servidor (Zone ID)' }, 400);
+    const cfg = await leerKv(env, 'config');
+    const lista = paquetesDe(cfg, clave);
+    const pkg = lista.find((x) => Number(x.diamantesNum) === Number(f.valor) && !x.pase && !x.frag);
+    if (!pkg) return json({ mensaje: 'Ese paquete no está disponible ahora. Intenta más tarde.' }, 409);
+    let v; try { v = await coValidar(env, { juego: clave, id: jugador, server }); } catch (e) { v = { estado: 'error' }; }
+    if (!v || v.estado === 'invalido') return json({ mensaje: 'No encontramos esa cuenta de ' + RUL_JUEGOS[clave] }, 400);
+    if (v.estado !== 'valido') return json({ mensaje: 'No se pudo verificar la cuenta. Intenta otra vez.' }, 503);
+    const marca = await env.DB.prepare("UPDATE ruleta_giros SET estado = 'proceso' WHERE id = ? AND correo = ? AND estado = 'reclamar'").bind(f.id, cl.correo).run();
+    if (!marca.meta || marca.meta.changes !== 1) return json({ mensaje: 'Este premio ya fue reclamado' }, 409);
+    const deshacer = () => env.DB.prepare("UPDATE ruleta_giros SET estado = 'reclamar', rec = NULL WHERE id = ?").bind(f.id).run();
+    const rid = String(Date.now());
+    const okr = await editarKv(env, 'solicitudes', (s) => {
+      if (!s || !Array.isArray(s.recargas)) return null;
+      const rec = { id: Number(rid), fecha: new Date().toISOString(), usuario: cl.nombre, correo: cl.correo, idJugador: jugador, detalle: String(pkg.diamantesNum), unidad: pkg.unidad || 'Diamantes', diamantesNum: pkg.diamantesNum, paqueteId: pkg.id, precio: 0, moneda: 'pase', juego: RUL_JUEGOS[clave], estado: 'Pendiente', recompensa: 'ruleta:' + f.id };
+      if (clave === 'mobilelegends') rec.server = server;
+      s.recargas.push(rec);
+      return s;
+    });
+    if (!okr) { await deshacer(); return json({ mensaje: 'No se pudo crear el pedido. Intenta de nuevo.' }, 503); }
+    await env.DB.prepare("UPDATE ruleta_giros SET rec = ? WHERE id = ?").bind(JSON.stringify([rid]), f.id).run();
+    try { await marcarCambio(env); } catch (e) {}
+    const trabajo = (async () => {
+      try { if ((await leerKv(env, 'g2_origen')) !== url.origin) await guardarKv(env, 'g2_origen', url.origin); } catch (e) {}
+      try { await coPedirConReintento(env, url.origin, { id: rid, correo: cl.correo }, false); } catch (e) {}
+    })();
+    if (ctx && ctx.waitUntil) ctx.waitUntil(trabajo.catch(() => {})); else await trabajo;
+    return json({ ok: true, pedido: rid });
+  }
+  return json({ mensaje: 'No encontrado' }, 404);
+}
+
 async function rutaPase(req, env, ruta, url, ctx) {
   if (req.method !== 'POST') return json({ mensaje: 'Método no permitido' }, 405);
   let c; try { c = await req.json(); } catch (e) { return json({ mensaje: 'JSON no válido' }, 400); }
@@ -1643,6 +1835,12 @@ async function rutaG2(req, env, ruta, url, ctx) {
     if (!(await esAdminG2(req, env, url))) return json({ mensaje: 'No autorizado' }, 401);
     if (req.method === 'DELETE') { await guardarKv(env, 'lt_errores', []); return json({ ok: true }); }
     return json({ errores: (await leerKv(env, 'lt_errores')) || [] });
+  }
+  if (ruta === '/api/g2/alertas-saldo' && req.method === 'GET') { // CEO: subidas de saldo hechas desde la web (no desde el servidor)
+    if (!(await esAdminG2(req, env, url))) return json({ mensaje: 'No autorizado' }, 401);
+    try { await env.DB.prepare('CREATE TABLE IF NOT EXISTS saldo_alertas (ts INTEGER, correo TEXT, antes REAL, despues REAL)').run(); } catch (e) {}
+    const f = (await env.DB.prepare('SELECT ts, correo, antes, despues FROM saldo_alertas ORDER BY ts DESC LIMIT 100').all()).results || [];
+    return json({ total: f.length, alertas: f.map((x) => ({ fecha: new Date(x.ts).toISOString(), correo: x.correo, antes: x.antes, despues: x.despues, subio: Math.round((x.despues - x.antes) * 1000) / 1000 })) });
   }
   if (ruta === '/api/g2/catalogo-ff' && req.method === 'GET') { // diagnóstico CEO: productos de Free Fire en Central One (sin claves)
     if (!(await esAdminG2(req, env, url))) return json({ mensaje: 'No autorizado' }, 401);
@@ -3616,6 +3814,11 @@ export default {
       try { return await rutaCanje(req, env, ruta); } catch (e) { return json({ mensaje: 'Error interno: ' + (e && e.message ? e.message : e) }, 500); }
     }
 
+    if (ruta.startsWith('/api/ruleta/')) {
+      try { return await rutaRuleta(req, env, ruta, url, ctx); }
+      catch (e) { return json({ mensaje: 'Error interno: ' + (e && e.message ? e.message : e) }, 500); }
+    }
+
     if (ruta.startsWith('/api/pase/')) {
       try { return await rutaPase(req, env, ruta, url, ctx); }
       catch (e) { return json({ mensaje: 'Error interno: ' + (e && e.message ? e.message : e) }, 500); }
@@ -3697,6 +3900,25 @@ export default {
         if (!(await tokenAdminValido(req, env))) {
           const previoEmail = (await leerKv(env, 'usuarios')) || [];
           cuerpo.usuarios = await emailFiltrarNuevos(env, cuerpo.usuarios, previoEmail);
+        }
+        // Vigilancia: si alguien (sin pase de admin) sube el saldo de una cuenta desde la web, queda anotado para que el CEO lo revise
+        if (!(await tokenAdminValido(req, env))) {
+          try {
+            const prev = (await leerKv(env, 'usuarios')) || [];
+            const pm = new Map((Array.isArray(prev) ? prev : []).map((u) => [String(u.correo || '').toLowerCase().trim(), u.balanceUSDT === undefined ? Number(u.balance || 0) : Number(u.balanceUSDT || 0)]));
+            const subidas = [];
+            for (const u of cuerpo.usuarios) {
+              const k = String((u && u.correo) || '').toLowerCase().trim();
+              if (!pm.has(k)) continue;
+              const nuevo = u.balanceUSDT === undefined ? Number(u.balance || 0) : Number(u.balanceUSDT || 0);
+              if (nuevo > pm.get(k) + 0.0001) subidas.push([k, pm.get(k), nuevo]);
+            }
+            if (subidas.length) {
+              await env.DB.prepare('CREATE TABLE IF NOT EXISTS saldo_alertas (ts INTEGER, correo TEXT, antes REAL, despues REAL)').run();
+              for (const x of subidas.slice(0, 20)) await env.DB.prepare('INSERT INTO saldo_alertas (ts, correo, antes, despues) VALUES (?, ?, ?, ?)').bind(Date.now(), x[0], x[1], x[2]).run();
+              await env.DB.prepare('DELETE FROM saldo_alertas WHERE ts < ?').bind(Date.now() - 30 * 86400000).run();
+            }
+          } catch (e) { /* la vigilancia nunca bloquea un guardado */ }
         }
         limpiarAdmin(cuerpo.usuarios, env); // borra cualquier contraseña de admin que hubiera quedado guardada
         // Pasa las imágenes pesadas (base64) a su propia tabla; en el usuario queda solo el enlace
