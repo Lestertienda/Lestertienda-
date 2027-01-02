@@ -583,7 +583,9 @@ const PAQ_DEFECTO = {
 const PAQ_EXTRAS = [
   { id: 101, nombre: 'Membresía semanal', diamantesNum: 0, precioUsdt: 2.7, precioSaldo: 880, textoDetalle: 'Semanal', unidad: 'Membresía', imagen: '', extra: true, patron: 'weekly(?!.*lite)' },
   { id: 102, nombre: 'Membresía mensual', diamantesNum: 0, precioUsdt: 10, precioSaldo: 3250, textoDetalle: 'Mensual', unidad: 'Membresía', imagen: '', extra: true, patron: 'monthly(?!.*lite)' },
-  { id: 103, nombre: 'Pase Booyah', diamantesNum: 0, precioUsdt: 3.8, precioSaldo: 1240, textoDetalle: 'Pase Booyah', unidad: 'Booyah Pass', imagen: '', extra: true, patron: 'booyah' },
+  { id: 103, nombre: 'Pase Booyah Premium', diamantesNum: 0, precioUsdt: 3.8, precioSaldo: 1240, textoDetalle: 'Pase Booyah Premium', unidad: 'Booyah Pass', imagen: '', extra: true, bpass: true, patron: 'booyah.*premium|premium.*booyah' },
+  { id: 104, nombre: 'Pase Booyah Región Sur', diamantesNum: 0, precioUsdt: 0.95, precioSaldo: 310, textoDetalle: 'Pase Booyah Sur', unidad: 'Booyah Pass · Sur', imagen: 'x/booyah-sur.webp', extra: true, bpass: true, patron: '^(?=.*booyah)(?!.*premium)(?=.*\\b(sur|south)\\b)' },
+  { id: 105, nombre: 'Pase Booyah Región Norte', diamantesNum: 0, precioUsdt: 0.95, precioSaldo: 310, textoDetalle: 'Pase Booyah Norte', unidad: 'Booyah Pass · Norte', imagen: 'x/booyah-norte.webp', extra: true, bpass: true, patron: '^(?=.*booyah)(?!.*premium)(?=.*\\b(norte|north)\\b)' },
   { id: 111, nombre: 'Pase de nivel 6', diamantesNum: 0, precioUsdt: 0.3, precioSaldo: 98, textoDetalle: 'Nivel 6', unidad: 'Pase de nivel', imagen: '', extra: true, pase: true, patron: '(nivel|level)\\D{0,15}\\b6\\b' },
   { id: 112, nombre: 'Pase de nivel 10', diamantesNum: 0, precioUsdt: 0.47, precioSaldo: 153, textoDetalle: 'Nivel 10', unidad: 'Pase de nivel', imagen: '', extra: true, pase: true, patron: '(nivel|level)\\D{0,15}\\b10\\b' },
   { id: 113, nombre: 'Pase de nivel 15', diamantesNum: 0, precioUsdt: 0.47, precioSaldo: 153, textoDetalle: 'Nivel 15', unidad: 'Pase de nivel', imagen: '', extra: true, pase: true, patron: '(nivel|level)\\D{0,15}\\b15\\b' },
@@ -600,14 +602,15 @@ const PAQ_EXTRAS = [
 // Los pases de nivel siempre existen aunque el CEO ya tenga guardada su lista de extras (si ya están, se respeta su precio/estado)
 function conPases(lista) {
   const l = Array.isArray(lista) ? lista.slice() : [];
-  for (const p of PAQ_EXTRAS) if ((p.pase || p.frag) && !l.some((x) => Number(x.id) === Number(p.id))) l.push(JSON.parse(JSON.stringify(p)));
+  for (const p of PAQ_EXTRAS) if ((p.pase || p.frag || p.bpass) && !l.some((x) => Number(x.id) === Number(p.id))) l.push(JSON.parse(JSON.stringify(p)));
+  for (const x of l) if (Number(x.id) === 103) { x.bpass = true; if (x.nombre === 'Pase Booyah') { x.nombre = 'Pase Booyah Premium'; x.textoDetalle = 'Pase Booyah Premium'; } const b = PAQ_EXTRAS.find((q) => q.id === 103); if (b) x.patron = b.patron; }
   return l;
 }
 function paquetesPedido(cfg, clave, ffid) {
   const extras = clave === 'freefire' ? conPases((cfg && Array.isArray(cfg.paquetesExtras) && cfg.paquetesExtras.length) ? cfg.paquetesExtras : PAQ_EXTRAS) : [];
   const lista = paquetesDe(cfg, clave).concat(extras).concat(clave === 'freefire' ? ffidPkgs(ffid, null) : []);
   // Pases y fragmentos guardados desde el panel (sin patrón) recuperan su patrón de búsqueda en el proveedor
-  for (const p of lista) if ((p.pase || p.frag) && !p.patron) { const b = PAQ_EXTRAS.find((x) => Number(x.id) === Number(p.id)); if (b) p.patron = b.patron; }
+  for (const p of lista) if ((p.pase || p.frag || p.bpass) && !p.patron) { const b = PAQ_EXTRAS.find((x) => Number(x.id) === Number(p.id)); if (b) p.patron = b.patron; }
   return lista;
 }
 
@@ -729,7 +732,7 @@ function emparejar(env, clave, pkg, catalogo) {
   } catch (e) { /* CO_MAPA mal escrito: se ignora */ }
   if (pkg.patron) { // membresías / pase: se buscan por nombre
     let re; try { re = new RegExp(pkg.patron, 'i'); } catch (e) { return null; }
-    let l = catalogo.filter((c) => re.test(c.name + ' ' + (c.rg || '') + ' ' + (c.mk || '')));
+    let l = catalogo.filter((c) => re.test(c.name + ' ' + (c.rg || '') + ' ' + (c.mk || '') + ' ' + ((c.p && c.p.fn) || '')));
     if (!/lite/i.test(String(pkg.patron))) l = l.filter((c) => !/lite/i.test(c.name)); // nunca entregar la versión Lite por la completa
     return l.length ? coElegir(l) : null;
   }
@@ -1211,16 +1214,19 @@ async function coSyncOfertas(env) {
   for (const cd of cand) { try { cat.push(...(await coCatalogo(env, cd, false))); } catch (e) { /* esa familia no responde */ } }
   if (!cat.length) return; // sin datos del proveedor: no se toca nada
   cat = cat.filter((c) => c.p && c.p.rt && !COZ_MALA.test([c.rg, c.mk, c.p && c.p.fn, c.name].join(' ')));
+  const catTodo = cat;
   const lat = cat.filter((c) => /latam|latin/i.test([c.rg, c.mk, c.p && c.p.fn, c.name].join(' ')));
   if (lat.length) cat = lat;
   const ok = await editarKv(env, 'config', (cfg) => {
     cfg = cfg && typeof cfg === 'object' ? cfg : {};
     const arr = paquetesDe(cfg, 'freefire');
     let cambio = false;
-    for (const p of PAQ_EXTRAS) if ((p.pase || p.frag) && !arr.some((x) => Number(x.id) === Number(p.id))) { const n = JSON.parse(JSON.stringify(p)); n.imagen = n.frag ? 'x/frag-' + n.textoDetalle + '.webp' : 'x/pase-n' + String(n.nombre).replace(/\D+/g, '') + '.webp'; delete n.patron; n.patron = p.patron; arr.push(n); cambio = true; }
+    for (const p of PAQ_EXTRAS) if ((p.pase || p.frag || p.bpass) && !arr.some((x) => Number(x.id) === Number(p.id))) { const n = JSON.parse(JSON.stringify(p)); if (!n.bpass) n.imagen = n.frag ? 'x/frag-' + n.textoDetalle + '.webp' : 'x/pase-n' + String(n.nombre).replace(/\D+/g, '') + '.webp'; delete n.patron; n.patron = p.patron; arr.push(n); cambio = true; }
     for (const p of arr) {
-      if (!(p.pase || p.frag) || !p.patron) continue;
-      const e = emparejar(env, 'freefire', p, cat);
+      if (Number(p.id) === 103 && p.nombre === 'Pase Booyah') { p.nombre = 'Pase Booyah Premium'; p.textoDetalle = 'Pase Booyah Premium'; p.bpass = true; cambio = true; }
+      if (!(p.pase || p.frag || p.bpass) || !p.patron) continue;
+      if (p.bpass) { const b0 = PAQ_EXTRAS.find((q) => Number(q.id) === Number(p.id)); if (b0 && p.patron !== b0.patron) { p.patron = b0.patron; cambio = true; } }
+      const e = emparejar(env, 'freefire', p, p.bpass ? catTodo : cat);
       const sin = !e || !e.is;
       if (sin) { if (!p.agotado) { p.agotado = true; p.agotadoAuto = true; cambio = true; } }
       else if (p.agotadoAuto) { p.agotado = false; delete p.agotadoAuto; cambio = true; }
@@ -1556,7 +1562,7 @@ async function rulSaldo(env, correo) {
 async function rulActiva(env) { const c = await leerKv(env, 'ruleta_cfg'); return !!(c && c.activa === true); }
 async function rulPaquetes(env, clave) {
   const cfg = await leerKv(env, 'config');
-  return paquetesDe(cfg, clave).filter((p) => !p.pase && !p.frag && !p.agotado && Number(p.diamantesNum) > 0).slice(0, 4);
+  return paquetesDe(cfg, clave).filter((p) => !p.pase && !p.frag && !p.bpass && !p.agotado && Number(p.diamantesNum) > 0).slice(0, 4);
 }
 // recargas de juegos completadas hoy (hora de Cuba), sin contar premios
 async function rulRecargasHoy(env, correo) {
@@ -1704,7 +1710,7 @@ async function rutaRuleta(req, env, ruta, url, ctx) {
     if (clave === 'mobilelegends' && !/^[0-9]{1,12}$/.test(server)) return json({ mensaje: 'Escribe el servidor (Zone ID)' }, 400);
     const cfg = await leerKv(env, 'config');
     const lista = paquetesDe(cfg, clave);
-    const pkg = lista.find((x) => Number(x.diamantesNum) === Number(f.valor) && !x.pase && !x.frag);
+    const pkg = lista.find((x) => Number(x.diamantesNum) === Number(f.valor) && !x.pase && !x.frag && !x.bpass);
     if (!pkg) return json({ mensaje: 'Ese paquete no está disponible ahora. Intenta más tarde.' }, 409);
     let v; try { v = await coValidar(env, { juego: clave, id: jugador, server }); } catch (e) { v = { estado: 'error' }; }
     if (!v || v.estado === 'invalido') return json({ mensaje: 'No encontramos esa cuenta de ' + RUL_JUEGOS[clave] }, 400);
